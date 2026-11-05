@@ -48,12 +48,12 @@ jobs:
           npm install --no-save @tik-choco/mistlib-web@latest "@tik-choco/mistlib@${peer:-latest}"
           node -e "for (const p of ['@tik-choco/mistlib', '@tik-choco/mistlib-web']) console.log(p, JSON.parse(require('fs').readFileSync('node_modules/' + p + '/package.json', 'utf8')).version)"
 
-      # No type-check in this JS app, so gate on the upstream engine-API check:
-      # it fails if the latest engine lacks any export the wrapper uses.
+      # No type-check in this JS app, so gate on an engine-API check against the
+      # installed npm wrapper: it fails if the engine is not the wrapper's peer,
+      # lacks any export the wrapper uses, or disagrees on event codes. (The
+      # mistlib-examples check tracks the unreleased wrapper at HEAD instead.)
       - name: Check mistlib engine API
-        run: |
-          git clone --depth 1 https://github.com/tik-choco-lab/mistlib-examples.git "$RUNNER_TEMP/mistlib-examples"
-          node "$RUNNER_TEMP/mistlib-examples/scripts/check-engine-api.mjs" "$(node -p "JSON.parse(require('fs').readFileSync('node_modules/@tik-choco/mistlib/package.json','utf8')).version")"
+        run: node scripts/check-mistlib-engine.mjs
 
       - name: Build
         run: npm run build

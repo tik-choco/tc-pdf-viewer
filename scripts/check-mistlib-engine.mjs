@@ -1,0 +1,62 @@
+// Verifies that the installed @tik-choco/mistlib engine satisfies the installed
+// @tik-choco/mistlib-web wrapper from npm.
+//
+// The wrapper destructures the engine's namespace object, so a removed export
+// silently becomes `undefined` and only fails when something calls it. This
+// turns that into an up-front failure before deploying. The wrapper itself is
+// the source of truth (its peerDependency, imports and event constants), so the
+// check follows whichever wrapper version npm installed rather than the
+// unreleased wrapper at mistlib-examples HEAD.
+//
+//   node scripts/check-mistlib-engine.mjs
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// Read from node_modules directly: the wrapper's exports map hides package.json.
+const root = fileURLToPath(new URL('..', import.meta.url));
+const pkgDir = (name) => join(root, 'node_modules', name);
+const readPkg = (name) => JSON.parse(readFileSync(join(pkgDir(name), 'package.json'), 'utf8'));
+
+const wrapperPkg = readPkg('@tik-choco/mistlib-web');
+const enginePkg = readPkg('@tik-choco/mistlib');
+const peer = wrapperPkg.peerDependencies?.['@tik-choco/mistlib'];
+const label = `@tik-choco/mistlib-web@${wrapperPkg.version} / @tik-choco/mistlib@${enginePkg.version}`;
+
+if (peer !== enginePkg.version) {
+    console.error(`${label}: wrapper requires engine ${peer}, installed ${enginePkg.version}`);
+    process.exit(1);
+}
+
+const wrapperSource = readFileSync(join(pkgDir('@tik-choco/mistlib-web'), 'index.js'), 'utf8');
+const required = ['default', ...[...wrapperSource.matchAll(/\b(\w+): mist_\w+/g)].map((m) => m[1])];
+assert.ok(required.length > 1, 'could not find engine imports in the wrapper');
+
+const engineEntry = join(pkgDir('@tik-choco/mistlib'), enginePkg.module ?? enginePkg.main ?? 'mistlib_wasm.js');
+const engine = await import(pathToFileURL(engineEntry).href);
+
+const missing = required.filter((name) => engine[name] === undefined);
+if (missing.length > 0) {
+    console.error(`${label}: engine is missing ${missing.length} export(s) the wrapper uses:\n  ${missing.join('\n  ')}`);
+    process.exit(1);
+}
+
+// The wrapper re-declares the engine's event codes as EVENT_* / MEDIA_EVENT_*
+// constants; they must agree with the engine's MistEvent / MistMediaEvent.
+const wrapper = await import('@tik-choco/mistlib-web');
+const constantName = (name, prefix) => prefix + name.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
+let events = 0;
+for (const [tableName, prefix] of [['MistEvent', 'EVENT_'], ['MistMediaEvent', 'MEDIA_EVENT_']]) {
+    const table = engine[tableName];
+    if (!table) continue;
+    for (const [name, code] of Object.entries(table)) {
+        if (typeof code !== 'number') continue; // skip reverse mappings
+        const constant = constantName(name, prefix);
+        assert.equal(wrapper[constant], code, `${tableName}.${name} = ${code}, wrapper ${constant} = ${wrapper[constant]}`);
+        events++;
+    }
+}
+
+console.log(`${label}: all ${required.length} required exports present, ${events} event codes agree`);
