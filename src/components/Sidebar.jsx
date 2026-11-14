@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { consumeVaultLink } from '@tik-choco/mistvault';
 import { List, RefreshCw, Settings, Sun, Moon } from 'lucide-preact';
 import { FileBrowser } from './sidebar/FileBrowser';
 import { SettingsPanel } from './sidebar/SettingsPanel';
@@ -15,7 +16,10 @@ export default function Sidebar({
     setCustomFolders,
     ocrMarkdownIndex,
 }) {
-    const [view, setView] = useState('files');
+    const [pendingVaultCode, setPendingVaultCode] = useState(() => {
+        try { return consumeVaultLink(); } catch { return null; }
+    });
+    const [view, setView] = useState(() => pendingVaultCode ? 'settings' : 'files');
     const { theme, toggleTheme } = useTheme();
     const isDark = theme === 'dark';
 
@@ -67,7 +71,11 @@ export default function Sidebar({
                         ocrMarkdownIndex={ocrMarkdownIndex}
                     />
                 ) : (
-                    <SettingsPanel onClose={() => setView('files')} />
+                    <SettingsPanel
+                        onClose={() => setView('files')}
+                        pendingVaultCode={pendingVaultCode}
+                        onResolveVaultLink={() => setPendingVaultCode(null)}
+                    />
                 )}
             </div>
 

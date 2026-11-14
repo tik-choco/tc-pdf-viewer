@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { App } from './App.jsx';
 import 'katex/dist/katex.min.css';
 import '@tik-choco/mistai/ui.css';
+import '@tik-choco/mistvault/ui.css';
 import './index.css';
 import { writeAppManifest } from './services/appManifest.js';
 import { BUS_VERSION } from './services/sharedBus.js';

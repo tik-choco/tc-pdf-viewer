@@ -3,6 +3,7 @@ import { Send, Trash2, User, Bot, Loader2, Copy, Check } from 'lucide-preact';
 import { chatAi } from '../services/ai';
 import { renderMarkdown } from '../utils/markdown';
 import { loadChatMessages, saveChatMessages, clearChatMessages } from '../services/storage';
+import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
@@ -50,6 +51,8 @@ export default function Chat({ lastExplainedText, currentPdfName, pdfContent, oc
     const [isLoading, setIsLoading] = useState(false);
     const scrollRef = useRef(null);
     const stickToBottomRef = useRef(true);
+    const chatRevisionRef = useRef(0);
+    const loadingRef = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -64,6 +67,18 @@ export default function Chat({ lastExplainedText, currentPdfName, pdfContent, oc
         return () => {
             cancelled = true;
         };
+    }, [currentPdfName]);
+
+    useEffect(() => {
+        let active = true;
+        const refresh = () => {
+            const revision = chatRevisionRef.current;
+            if (currentPdfName && !loadingRef.current) loadChatMessages(currentPdfName).then(saved => {
+                if (active && !loadingRef.current && revision === chatRevisionRef.current) setMessages(saved);
+            });
+        };
+        window.addEventListener(APPLIED_EVENT, refresh);
+        return () => { active = false; window.removeEventListener(APPLIED_EVENT, refresh); };
     }, [currentPdfName]);
 
     // Auto-scroll follows the stream only while the view is parked at the
@@ -85,6 +100,8 @@ export default function Chat({ lastExplainedText, currentPdfName, pdfContent, oc
     const handleSend = async (e) => {
         e?.preventDefault();
         if (!input.trim() || isLoading) return;
+        chatRevisionRef.current += 1;
+        loadingRef.current = true;
 
         // Sending is an explicit "show me what comes next" gesture.
         stickToBottomRef.current = true;
@@ -131,12 +148,14 @@ export default function Chat({ lastExplainedText, currentPdfName, pdfContent, oc
             setMessages(errMessages);
             if (currentPdfName) saveChatMessages(currentPdfName, errMessages).catch((err2) => console.warn('failed to save chat message', err2));
         } finally {
+            loadingRef.current = false;
             setIsLoading(false);
         }
     };
 
     const clearChat = () => {
         if (confirm('チャットの履歴を消去しますか？')) {
+            chatRevisionRef.current += 1;
             setMessages([]);
             if (currentPdfName) clearChatMessages(currentPdfName).catch((err) => console.warn('failed to clear chat history', err));
         }

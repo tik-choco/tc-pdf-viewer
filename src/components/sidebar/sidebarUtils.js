@@ -1,4 +1,5 @@
 import { scheduleDriveExport } from '../../services/driveExport.js';
+import { writeTracked } from '../../lib/vault/tracking.js';
 
 export const DEFAULT_FOLDER = 'Default';
 
@@ -77,6 +78,6 @@ export function reorderFile(pdfs, draggedFileName, targetFileName, position = 'b
 }
 
 export function persistCustomFolders(folders) {
-    localStorage.setItem('mist_custom_folders', JSON.stringify(folders));
+    writeTracked([['mist_custom_folders', JSON.stringify(folders)]]);
     scheduleDriveExport();
 }

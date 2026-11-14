@@ -19,6 +19,7 @@ import { Onboarding } from './components/Onboarding';
 import { shouldShowOnboarding, markOnboardingDone, subscribeOnboardingRequests } from './services/onboarding';
 import { readShared, subscribeShared } from './services/sharedBus';
 import { importFromHandoffInbox, inboxTopic as pdfHandoffInboxTopic } from './services/storageHandoffInbox';
+import { APPLIED_EVENT, writeTracked } from './lib/vault/tracking.js';
 
 const PREFETCH_CONCURRENCY = 3;
 const AI_JOB_RETENTION_MS = 8000;
@@ -161,6 +162,8 @@ export function App() {
   const currentPdfNameRef = useRef(currentPdfName);
   const lastLangRef = useRef(lastLang);
   const summaryGenerationRef = useRef(new Set());
+  const ocrEditedRef = useRef(false);
+  const ocrEditRevisionRef = useRef(0);
 
   useEffect(() => {
     currentPdfNameRef.current = currentPdfName;
@@ -199,6 +202,51 @@ export function App() {
     };
     window.addEventListener('sync-data-updated', handleSyncUpdate);
     return () => window.removeEventListener('sync-data-updated', handleSyncUpdate);
+  }, []);
+
+  useEffect(() => {
+    let revision = 0;
+    const refreshCurrent = async () => {
+      const currentRevision = ++revision;
+      const name = currentPdfNameRef.current;
+      if (!name) return;
+      const files = await loadPdfList().catch(() => null);
+      if (!files) return;
+      if (currentRevision !== revision || currentPdfNameRef.current !== name) return;
+      const hasPendingOcr = () => ocrEditedRef.current || aiJobsRef.current.some(job => (
+        job.pdfName === name && job.type === 'ocr' && isPendingAiJob(job)
+      ));
+      if (!files.some(file => file.name === name)) {
+        if (hasPendingOcr()) return;
+        setCurrentPdfName(null);
+        setPdfData(null);
+        setPdfContent('');
+        setOcrMarkdown('');
+        setTranslatedMarkdown('');
+        setHasSavedOcrMarkdown(false);
+        return;
+      }
+      const current = () => currentRevision === revision && currentPdfNameRef.current === name;
+      const language = lastLangRef.current;
+      loadPdf(name).catch(() => null).then(data => {
+        if (!current()) return;
+        pdfTextCacheRef.current.delete(name);
+        setPdfData(data);
+        setPdfContent('');
+      });
+      getOcrMarkdown(name).catch(() => null).then(ocr => {
+        if (!current() || hasPendingOcr()) return;
+        setOcrMarkdown(ocr ?? '');
+        setHasSavedOcrMarkdown(ocr !== null);
+      });
+      getTranslatedMarkdown(name, language).catch(() => null).then(translation => {
+        const pending = aiJobsRef.current.some(job => job.pdfName === name && job.type === 'translation' && isPendingAiJob(job));
+        if (!current() || pending || lastLangRef.current !== language) return;
+        setTranslatedMarkdown(translation ?? '');
+      });
+    };
+    window.addEventListener(APPLIED_EVENT, refreshCurrent);
+    return () => { revision += 1; window.removeEventListener(APPLIED_EVENT, refreshCurrent); };
   }, []);
 
   const currentAiSettings = getAiSettings();
@@ -241,12 +289,12 @@ export function App() {
     state: syncState,
     onReplaceState: (nextState) => {
       try {
-        localStorage.setItem('mist_files_index', JSON.stringify(nextState.files));
+        writeTracked([['mist_files_index', JSON.stringify(nextState.files)]]);
       } catch (error) {
         console.warn('failed to persist mist_files_index from sync', error);
       }
       try {
-        localStorage.setItem('mist_explanations_index', JSON.stringify(nextState.explanations));
+        writeTracked([['mist_explanations_index', JSON.stringify(nextState.explanations)]]);
       } catch (error) {
         console.warn('failed to persist mist_explanations_index from sync', error);
       }
@@ -262,7 +310,7 @@ export function App() {
         console.warn('failed to persist mist_last_lang from sync', error);
       }
       try {
-        localStorage.setItem('mist_custom_folders', JSON.stringify(nextState.customFolders));
+        writeTracked([['mist_custom_folders', JSON.stringify(nextState.customFolders)]]);
       } catch (error) {
         console.warn('failed to persist mist_custom_folders from sync', error);
       }
@@ -814,6 +862,8 @@ export function App() {
 
   const handleSelectPdf = async (name, language = lastLang) => {
     const requestId = ++pdfTextRequestRef.current;
+    ocrEditedRef.current = false;
+    ocrEditRevisionRef.current += 1;
     setIsPdfMasking(true);
     setCurrentPdfName(name);
     setPdfData(null);
@@ -1061,6 +1111,8 @@ export function App() {
   const runOcrToMarkdown = async () => {
     if (!pdfData || !currentPdfName) return;
 
+    ocrEditedRef.current = false;
+    ocrEditRevisionRef.current += 1;
     setDocumentViewMode(prev => prev === 'pdf' ? 'markdown' : prev);
     setOcrMarkdown('');
     setOcrError('');
@@ -1074,10 +1126,12 @@ export function App() {
 
   const saveCurrentOcrMarkdown = async () => {
     if (!currentPdfName || !ocrMarkdown || isCurrentOcrBusy) return;
+    const editRevision = ocrEditRevisionRef.current;
     setOcrError('');
     setOcrStatus('Saving...');
     try {
       await saveOcrMarkdown(currentPdfName, ocrMarkdown);
+      if (editRevision === ocrEditRevisionRef.current) ocrEditedRef.current = false;
       setOcrMarkdownIndex(getOcrMarkdownIndexSnapshot());
       setHasSavedOcrMarkdown(true);
       window.dispatchEvent(new CustomEvent('sync-data-updated'));
@@ -1308,7 +1362,11 @@ export function App() {
                 <MarkdownViewer
                   fileName={currentPdfName}
                   markdown={ocrMarkdown}
-                  onChange={setOcrMarkdown}
+                  onChange={value => {
+                    ocrEditedRef.current = true;
+                    ocrEditRevisionRef.current += 1;
+                    setOcrMarkdown(value);
+                  }}
                   status={currentOcrStatus}
                   error={currentOcrError}
                   isRunning={isCurrentOcrBusy}

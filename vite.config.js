@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: process.env.VITE_BASE_PATH || '/tc-pdf-viewer/',
-    resolve: { alias },
+    resolve: { alias, dedupe: ['preact'] },
     define: { __MISTLIB_SOURCE__: JSON.stringify(localEngine ? 'local' : 'registry') },
     server: {
       fs: {

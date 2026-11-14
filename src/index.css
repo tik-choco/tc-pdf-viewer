@@ -3257,3 +3257,26 @@ button:not(:disabled):active {
 .pdf-ai-settings-tools select:focus-visible, .pdf-ai-settings-tools button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .pdf-ai-settings-footer { padding-top: 12px; }
 .ob-body .pdf-ai-settings { width: 100%; padding: 0; box-shadow: none; border: 0; max-height: none; }
+
+.pdf-vault-settings {
+  --mv-fg: var(--text);
+  --mv-muted: var(--text-muted);
+  --mv-border: var(--border);
+  --mv-accent: var(--primary);
+  --mv-bg: var(--surface);
+  margin: 1.5rem 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.pdf-vault-settings .mv-panel {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] .pdf-vault-settings .mv-panel {
+  color-scheme: dark;
+}
+
+.pdf-vault-link-confirm {
+  margin-bottom: 1rem;
+}

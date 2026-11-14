@@ -4,6 +4,8 @@ import { readDeviceId } from '../utils/device.js';
 import { publishShared } from './sharedBus.js';
 import { scheduleDriveExport } from './driveExport.js';
 import { sha256Hex } from './driveCrypto.js';
+import { rememberLocalPart } from '../lib/vault/localParts.js';
+import { readMeta, writeTracked } from '../lib/vault/tracking.js';
 
 export async function initMist() {
     return await getMistNode();
@@ -31,7 +33,7 @@ function saveFileToIndex(name, cid, folder) {
     } else {
         index.push({ name, cid, folder: folder ?? 'Default', createdAt: Date.now(), updatedAt: Date.now() });
     }
-    localStorage.setItem('mist_files_index', JSON.stringify(index));
+    writeTracked([['mist_files_index', JSON.stringify(index)]]);
 }
 
 function getOcrMarkdownIndex() {
@@ -50,16 +52,22 @@ function getOcrMarkdownIndex() {
 // tc-note) can read it without duplicating the body inline. `meta` stays a
 // small summary ({count, updatedAt}) - see
 // protocol/docs/data-contracts/docs/SHARED_BUS.md for the rationale.
-export async function saveOcrMarkdownIndex(index) {
+export async function saveOcrMarkdownIndex(index, options) {
     try {
-        localStorage.setItem('mist_ocr_markdown_index', JSON.stringify(index));
+        writeTracked([['mist_ocr_markdown_index', JSON.stringify(index)]], options);
     } catch (error) {
         console.warn('failed to persist mist_ocr_markdown_index', error);
     }
 
+    await publishOcrMarkdownIndex(index);
+}
+
+export async function publishOcrMarkdownIndex(index) {
     try {
         await initMist();
-        const cid = await storage_add('mist_ocr_markdown_index', new TextEncoder().encode(JSON.stringify(index)));
+        const serialized = JSON.stringify(index);
+        const cid = await storage_add('mist_ocr_markdown_index', new TextEncoder().encode(serialized));
+        if (localStorage.getItem('mist_ocr_markdown_index') !== serialized) return;
         publishShared('ocr-markdown-index', cid, {
             count: Object.keys(index).length,
             updatedAt: new Date().toISOString(),
@@ -79,9 +87,9 @@ function getTranslatedMarkdownIndex() {
     }
 }
 
-export async function saveTranslatedMarkdownIndex(index) {
+export async function saveTranslatedMarkdownIndex(index, options) {
     try {
-        localStorage.setItem('mist_translated_markdown_index', JSON.stringify(index));
+        writeTracked([['mist_translated_markdown_index', JSON.stringify(index)]], options);
     } catch (error) {
         console.warn('failed to persist mist_translated_markdown_index', error);
     }
@@ -92,6 +100,7 @@ export async function savePdf(name, data, folder) {
     const cid = await storage_add(name, data);
     console.log(`Stored ${name} with CID: ${cid}`);
     
+    rememberLocalPart(`f:${await sha256Hex(data)}`, cid);
     saveFileToIndex(name, cid, folder);
     scheduleDriveExport();
     return cid;
@@ -103,21 +112,53 @@ export async function renamePdf(oldName, newName) {
     if (file) {
         file.name = newName;
         file.updatedAt = Date.now();
-        localStorage.setItem('mist_files_index', JSON.stringify(index));
-
+        const meta = readMeta({ persist: false });
         const ocrIndex = getOcrMarkdownIndex();
-        if (ocrIndex[oldName] && !ocrIndex[newName]) {
-            ocrIndex[newName] = ocrIndex[oldName];
-            delete ocrIndex[oldName];
-            await saveOcrMarkdownIndex(ocrIndex);
-        }
-
         const translatedIndex = getTranslatedMarkdownIndex();
-        if (translatedIndex[oldName] && !translatedIndex[newName]) {
-            translatedIndex[newName] = translatedIndex[oldName];
-            delete translatedIndex[oldName];
-            await saveTranslatedMarkdownIndex(translatedIndex);
+        const chatIndex = getChatIndex();
+        const renames = { ocr: [], translations: [], chats: [] };
+        const operations = [['mist_files_index', JSON.stringify(index)]];
+        const move = (category, entries, oldId, newId) => {
+            if (entries[newId] || meta.records[category][newId]?.pending) return false;
+            if (entries[oldId]) {
+                entries[newId] = entries[oldId];
+                delete entries[oldId];
+            }
+            renames[category].push([oldId, newId]);
+            return true;
+        };
+        const movedOcr = move('ocr', ocrIndex, oldName, newName);
+        operations.push(['mist_ocr_markdown_index', JSON.stringify(ocrIndex)]);
+
+        const oldTranslations = translatedIndex[oldName] || {};
+        const newTranslations = translatedIndex[newName] || {};
+        const languages = new Set(Object.keys(oldTranslations));
+        for (const id of Object.keys(meta.records.translations)) {
+            const [name, language] = JSON.parse(id);
+            if (name === oldName && meta.records.translations[id].pending) languages.add(language);
         }
+        for (const language of languages) {
+            const oldId = JSON.stringify([oldName, language]);
+            const newId = JSON.stringify([newName, language]);
+            if (newTranslations[language] || meta.records.translations[newId]?.pending) continue;
+            if (oldTranslations[language]) {
+                newTranslations[language] = oldTranslations[language];
+                delete oldTranslations[language];
+            }
+            renames.translations.push([oldId, newId]);
+        }
+        if (Object.keys(newTranslations).length) translatedIndex[newName] = newTranslations;
+        if (!Object.keys(oldTranslations).length) delete translatedIndex[oldName];
+        operations.push(['mist_translated_markdown_index', JSON.stringify(translatedIndex)]);
+
+        const oldLegacy = `${CHAT_LEGACY_KEY_PREFIX}${oldName}`;
+        const newLegacy = `${CHAT_LEGACY_KEY_PREFIX}${newName}`;
+        if (localStorage.getItem(newLegacy) === null && move('chats', chatIndex, oldName, newName)) {
+            operations.push([oldLegacy, null], [newLegacy, localStorage.getItem(oldLegacy)]);
+        }
+        operations.push([CHAT_INDEX_KEY, JSON.stringify(chatIndex)]);
+        writeTracked(operations, { renames });
+        if (movedOcr && ocrIndex[newName]) await publishOcrMarkdownIndex(ocrIndex);
 
         renameJobCheckpointsForPdf(oldName, newName);
 
@@ -130,21 +171,24 @@ export async function renamePdf(oldName, newName) {
 export async function deletePdf(name) {
     const index = getFilesIndex();
     const newIndex = index.filter(f => f.name !== name);
-    localStorage.setItem('mist_files_index', JSON.stringify(newIndex));
-
     const ocrIndex = getOcrMarkdownIndex();
-    if (ocrIndex[name]) {
-        delete ocrIndex[name];
-        await saveOcrMarkdownIndex(ocrIndex);
-    }
-
     const translatedIndex = getTranslatedMarkdownIndex();
-    if (translatedIndex[name]) {
-        delete translatedIndex[name];
-        await saveTranslatedMarkdownIndex(translatedIndex);
-    }
-
-    await clearChatMessages(name);
+    const chatIndex = getChatIndex();
+    const translationIds = Object.keys(readMeta({ persist: false }).records.translations).filter(id => {
+        try { return JSON.parse(id)[0] === name; } catch { return false; }
+    });
+    const hadOcr = Object.hasOwn(ocrIndex, name);
+    delete ocrIndex[name];
+    delete translatedIndex[name];
+    delete chatIndex[name];
+    writeTracked([
+        ['mist_files_index', JSON.stringify(newIndex)],
+        ['mist_ocr_markdown_index', JSON.stringify(ocrIndex)],
+        ['mist_translated_markdown_index', JSON.stringify(translatedIndex)],
+        [CHAT_INDEX_KEY, JSON.stringify(chatIndex)],
+        [`${CHAT_LEGACY_KEY_PREFIX}${name}`, null],
+    ], { deletions: { files: [name], ocr: [name], translations: translationIds, chats: [name] } });
+    if (hadOcr) await publishOcrMarkdownIndex(ocrIndex);
     clearJobCheckpointsForPdf(name);
 
     scheduleDriveExport();
@@ -155,13 +199,13 @@ export async function updatePdfFolder(name, folder) {
     const file = index.find(f => f.name === name);
     if (file) {
         file.folder = folder;
-        localStorage.setItem('mist_files_index', JSON.stringify(index));
+        writeTracked([['mist_files_index', JSON.stringify(index)]]);
         scheduleDriveExport();
     }
 }
 
 export async function updatePdfList(newIndex) {
-    localStorage.setItem('mist_files_index', JSON.stringify(newIndex));
+    writeTracked([['mist_files_index', JSON.stringify(newIndex)]]);
     scheduleDriveExport();
 }
 
@@ -178,7 +222,13 @@ export async function loadPdf(name) {
         throw new Error(`CID not found locally for PDF: ${name}`);
     }
 
-    return await storage_get(file.cid);
+    const bytes = await storage_get(file.cid);
+    try {
+        rememberLocalPart(`f:${await sha256Hex(bytes)}`, file.cid);
+    } catch {
+        // Optional part bookkeeping must not prevent opening available bytes.
+    }
+    return bytes;
 }
 
 export async function prefetchPdf(name) {
@@ -204,7 +254,7 @@ export async function saveExplanation(text, explanation) {
 
     const index = getExplanationsIndex();
     index[text] = cid;
-    localStorage.setItem('mist_explanations_index', JSON.stringify(index));
+    writeTracked([['mist_explanations_index', JSON.stringify(index)]]);
 }
 
 export async function getExplanation(text) {
@@ -351,13 +401,12 @@ export async function migrateMarkdownIndexesToCid() {
 
     try {
         const ocrIndex = getOcrMarkdownIndex();
-        let changed = false;
+        const changes = [];
         for (const pdfName of Object.keys(ocrIndex)) {
             const entry = ocrIndex[pdfName];
             if (entry && typeof entry === 'object' && typeof entry.content === 'string' && !entry.cid) {
                 try {
-                    ocrIndex[pdfName] = await migrateInlineEntryToCid(entry, `ocr:${pdfName}`);
-                    changed = true;
+                    changes.push({ pdfName, before: JSON.stringify(entry), after: await migrateInlineEntryToCid(entry, `ocr:${pdfName}`) });
                 } catch (error) {
                     console.warn(`failed to migrate OCR markdown for "${pdfName}" to CID`, error);
                 }
@@ -366,18 +415,24 @@ export async function migrateMarkdownIndexesToCid() {
                 // string. Normalize to the object shape so cross-app readers
                 // (e.g. tc-note's importDocument) that expect `{cid}` don't
                 // skip it.
-                ocrIndex[pdfName] = { cid: entry, updatedAt: Date.now() };
-                changed = true;
+                changes.push({ pdfName, before: JSON.stringify(entry), after: { cid: entry, updatedAt: 1 } });
             }
         }
-        if (changed) await saveOcrMarkdownIndex(ocrIndex);
+        const latest = getOcrMarkdownIndex();
+        let changed = false;
+        for (const { pdfName, before, after } of changes) {
+            if (JSON.stringify(latest[pdfName]) !== before) continue;
+            latest[pdfName] = after;
+            changed = true;
+        }
+        if (changed) await saveOcrMarkdownIndex(latest, { representationOnly: true });
     } catch (error) {
         console.warn('failed to migrate mist_ocr_markdown_index to CID form', error);
     }
 
     try {
         const translatedIndex = getTranslatedMarkdownIndex();
-        let changed = false;
+        const changes = [];
         for (const pdfName of Object.keys(translatedIndex)) {
             const langs = translatedIndex[pdfName];
             if (!langs || typeof langs !== 'object') continue;
@@ -385,8 +440,7 @@ export async function migrateMarkdownIndexesToCid() {
                 const entry = langs[lang];
                 if (entry && typeof entry === 'object' && typeof entry.content === 'string' && !entry.cid) {
                     try {
-                        langs[lang] = await migrateInlineEntryToCid(entry, `translated:${pdfName}:${lang}`);
-                        changed = true;
+                        changes.push({ pdfName, lang, before: JSON.stringify(entry), after: await migrateInlineEntryToCid(entry, `translated:${pdfName}:${lang}`) });
                     } catch (error) {
                         console.warn(`failed to migrate translated markdown for "${pdfName}/${lang}" to CID`, error);
                     }
@@ -394,12 +448,18 @@ export async function migrateMarkdownIndexesToCid() {
                     // Oldest legacy format: the per-language entry itself is
                     // a bare CID string. Normalize to `{cid}` for the same
                     // reason as the OCR index above.
-                    langs[lang] = { cid: entry, updatedAt: Date.now() };
-                    changed = true;
+                    changes.push({ pdfName, lang, before: JSON.stringify(entry), after: { cid: entry, updatedAt: 1 } });
                 }
             }
         }
-        if (changed) await saveTranslatedMarkdownIndex(translatedIndex);
+        const latest = getTranslatedMarkdownIndex();
+        let changed = false;
+        for (const { pdfName, lang, before, after } of changes) {
+            if (JSON.stringify(latest[pdfName]?.[lang]) !== before) continue;
+            latest[pdfName][lang] = after;
+            changed = true;
+        }
+        if (changed) await saveTranslatedMarkdownIndex(latest, { representationOnly: true });
     } catch (error) {
         console.warn('failed to migrate mist_translated_markdown_index to CID form', error);
     }
@@ -426,27 +486,23 @@ function getChatIndex() {
     }
 }
 
-export async function saveChatMessages(pdfName, messages) {
+export async function saveChatMessages(pdfName, messages, options = {}) {
     if (!pdfName) return;
 
     await initMist();
     const cid = await storage_add(`chat:${pdfName}`, new TextEncoder().encode(JSON.stringify(messages)));
 
     const index = getChatIndex();
-    index[pdfName] = { cid, updatedAt: Date.now() };
+    if (options.legacyRaw !== undefined && (localStorage.getItem(`${CHAT_LEGACY_KEY_PREFIX}${pdfName}`) !== options.legacyRaw || index[pdfName]?.cid)) return;
+    index[pdfName] = { cid, updatedAt: options.legacyRaw === undefined ? Date.now() : 1 };
     try {
-        localStorage.setItem(CHAT_INDEX_KEY, JSON.stringify(index));
+        writeTracked([
+            [CHAT_INDEX_KEY, JSON.stringify(index)],
+            [`${CHAT_LEGACY_KEY_PREFIX}${pdfName}`, null],
+        ], options.legacyRaw === undefined ? undefined : { representationOnly: true });
     } catch (error) {
         console.warn('failed to persist tc-pdf-viewer-chat-index-v1', error);
         return; // index write failed - keep the legacy key around, don't lose data
-    }
-
-    // Migration to the CID pointer succeeded; the legacy inline copy (if
-    // any) is now redundant.
-    try {
-        localStorage.removeItem(`${CHAT_LEGACY_KEY_PREFIX}${pdfName}`);
-    } catch (error) {
-        console.warn(`failed to remove legacy chat key for "${pdfName}"`, error);
     }
 }
 
@@ -485,7 +541,7 @@ export async function loadChatMessages(pdfName) {
         return [];
     }
 
-    saveChatMessages(pdfName, legacyMessages).catch((error) => {
+    saveChatMessages(pdfName, legacyMessages, { legacyRaw }).catch((error) => {
         console.warn(`failed to migrate chat history for "${pdfName}" to CID storage`, error);
     });
 
@@ -496,19 +552,14 @@ export async function clearChatMessages(pdfName) {
     if (!pdfName) return;
 
     const index = getChatIndex();
-    if (index[pdfName]) {
-        delete index[pdfName];
-        try {
-            localStorage.setItem(CHAT_INDEX_KEY, JSON.stringify(index));
-        } catch (error) {
-            console.warn('failed to persist tc-pdf-viewer-chat-index-v1', error);
-        }
-    }
-
+    delete index[pdfName];
     try {
-        localStorage.removeItem(`${CHAT_LEGACY_KEY_PREFIX}${pdfName}`);
+        writeTracked([
+            [CHAT_INDEX_KEY, JSON.stringify(index)],
+            [`${CHAT_LEGACY_KEY_PREFIX}${pdfName}`, null],
+        ], { deletions: { chats: [pdfName] } });
     } catch (error) {
-        console.warn(`failed to remove legacy chat key for "${pdfName}"`, error);
+        console.warn(`failed to clear chat history for "${pdfName}"`, error);
     }
 }
 
