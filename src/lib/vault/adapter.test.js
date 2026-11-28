@@ -1,9 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { fetchParts, PART_SCHEMA } from '../../../node_modules/@tik-choco/mistvault/dist/parts.js';
-import { derivePartKeys } from '../../../node_modules/@tik-choco/mistvault/dist/core/crypto.js';
-import { buildHead } from '../../../node_modules/@tik-choco/mistvault/dist/core/head.js';
+import { fetchParts, PART_SCHEMA } from '@tik-choco/mistvault';
+import { derivePartKeys } from '@tik-choco/mistvault';
+import { buildHead } from '@tik-choco/mistvault';
 import { LOCAL_PARTS_KEY } from './localParts';
 import { storage_add, storage_get } from '@tik-choco/mistlib-web';
 
