@@ -38,6 +38,7 @@ export const rooms = createRoomConsumers(createSharedMistNode, {
     nodeIdStorageKey: 'tc-pdf-viewer-device-id',
     requestTimeoutMs: 120000,
     providerWaitTimeoutMs: 20000,
+    retry: true,
 });
 
 /** A PDF-sync handle owns only its own room, even while AI rooms are active. */

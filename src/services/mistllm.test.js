@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRoomConsumers } from '@tik-choco/mistai';
+
+vi.mock('@tik-choco/mistai', async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, createRoomConsumers: vi.fn(actual.createRoomConsumers) };
+});
 
 const state = vi.hoisted(() => ({ nodes: [] }));
 vi.mock('@tik-choco/mistlib-web', () => ({
@@ -18,6 +24,11 @@ vi.mock('../lib/mistBuildInfo.js', () => ({ captureMistBuildInfo: () => {}, mark
 vi.mock('./mistSignaling.js', () => ({ mistSignalingConfig: () => ({}) }));
 
 describe('shared mist node', () => {
+  it('enables room consumer failover by default', async () => {
+    const { createSharedMistNode } = await import('./mistllm');
+    expect(createRoomConsumers).toHaveBeenCalledWith(createSharedMistNode, expect.objectContaining({ retry: true }));
+  });
+
   it('creates the node lazily and keeps independent room handles on the storage identity', async () => {
     const { createSharedMistNode, createSyncNode, getMistNode } = await import('./mistllm');
     expect(state.nodes).toHaveLength(0);
