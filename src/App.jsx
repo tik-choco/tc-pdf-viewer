@@ -1458,6 +1458,7 @@ export function App() {
           )}
 
           <Chat
+            isOpen={chatOpen}
             locale={currentAiSettings.locale}
             lastExplainedText={lastHoverText}
             currentPdfName={currentPdfName}

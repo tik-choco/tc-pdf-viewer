@@ -1591,6 +1591,10 @@ button:not(:disabled):active {
   z-index: 10;
 }
 
+.chat-messages:focus-visible {
+  outline-offset: -2px;
+}
+
 .chat-welcome {
   display: flex;
   flex-direction: column;

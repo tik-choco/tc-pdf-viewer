@@ -9,7 +9,7 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
 
-export default function Chat({ locale, lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
     const { copy, sendMessage } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
@@ -127,7 +127,7 @@ export default function Chat({ locale, lastExplainedText, currentPdfName, pdfCon
     };
 
     return (
-        <div className={`chat-panel ${isResizing ? 'is-resizing' : ''}`}>
+        <div className={`chat-panel ${isResizing ? 'is-resizing' : ''}`} inert={!isOpen}>
             <div
                 className={`resizer-handle chat-resizer ${isResizing ? 'is-resizing' : ''}`}
                 onMouseDown={onResizerMouseDown}
@@ -139,7 +139,7 @@ export default function Chat({ locale, lastExplainedText, currentPdfName, pdfCon
                 </button>
             </div>
 
-            <div className="chat-messages" ref={scrollRef} onScroll={handleScroll}>
+            <div className="chat-messages" tabIndex={0} ref={scrollRef} onScroll={handleScroll}>
                 {messages.length === 0 && (
                     <div className="chat-welcome">
                         <Bot size={32} />
