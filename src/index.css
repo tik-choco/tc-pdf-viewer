@@ -956,6 +956,16 @@ button:not(:disabled):active {
   z-index: 10;
 }
 
+.pdf-resume-button {
+  margin-inline-end: 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--header-bg);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
 .zoom-controls {
   display: flex;
   align-items: center;

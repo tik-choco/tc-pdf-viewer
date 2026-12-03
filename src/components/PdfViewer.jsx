@@ -1,4 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'preact/hooks';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Download, ZoomIn as ZoomInIcon, ZoomOut as ZoomOutIcon, MoveHorizontal } from 'lucide-preact';
 import { pdfJsAssetUrls } from '../services/pdfAssets';
@@ -65,7 +67,7 @@ function refineTextLayerFonts(layerEl, textContent, scale) {
     }
 }
 
-function LazyPage({ pageNumber, width, scale, errorMessage }) {
+function LazyPage({ pageNumber, width, scale, errorMessage, onPageRendered }) {
     const [renderFailed, setRenderFailed] = useState(false);
     const handleRenderError = (err) => {
         console.error('PDF page render failed:', err);
@@ -112,6 +114,10 @@ function LazyPage({ pageNumber, width, scale, errorMessage }) {
         return () => document.fonts.removeEventListener('loadingdone', refine);
     }, [refine]);
 
+    const placeholder = (
+        <div className="pdf-page-placeholder" style={{ width: width ? width * scale : '100%', height: (width ? width * scale : 600) * 1.4 }} />
+    );
+
     return (
         <div ref={containerRef} className="pdf-page-wrapper" data-page-number={pageNumber}>
             {isVisible ? (
@@ -119,7 +125,11 @@ function LazyPage({ pageNumber, width, scale, errorMessage }) {
                     pageNumber={pageNumber}
                     error={<p role="alert">{errorMessage}</p>}
                     onRenderError={handleRenderError}
-                    onRenderSuccess={() => setRenderFailed(false)}
+                    loading={placeholder}
+                    onRenderSuccess={() => {
+                        setRenderFailed(false);
+                        onPageRendered(pageNumber, containerRef.current);
+                    }}
                     width={width ? width * scale : undefined}
                     renderTextLayer
                     renderAnnotationLayer
@@ -127,19 +137,32 @@ function LazyPage({ pageNumber, width, scale, errorMessage }) {
                     onRenderTextLayerSuccess={handleRenderTextLayerSuccess}
                 />
             ) : (
-                <div className="pdf-page-placeholder" style={{ width: width ? width * scale : '100%', height: (width ? width * scale : 600) * 1.4 }} />
+                placeholder
             )}
             {isVisible && renderFailed && <p role="alert">{errorMessage}</p>}
         </div>
     );
 }
 
-export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
+export default function PdfViewer(props) {
+    const storageKey = useMemo(() => {
+        if (!props.pdfData?.byteLength) return null;
+        const bytes = props.pdfData instanceof Uint8Array ? props.pdfData : new Uint8Array(props.pdfData);
+        return `mist_pdf_page:${bytesToHex(sha256(bytes))}`;
+    }, [props.pdfData]);
+
+    return <PdfDocumentViewer key={storageKey} storageKey={storageKey} {...props} />;
+}
+
+function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey }) {
     const [fileUrl, setFileUrl] = useState(null);
     const [pageWidth, setPageWidth] = useState(null);
     const [scale, setScale] = useState(1);
     const [fitWidth, setFitWidth] = useState(true);
     const scrollContainerRef = useRef(null);
+    const [resumePage, setResumePage] = useState(null);
+    const viewedPage = useRef(1);
+    const pendingResume = useRef(null);
     const messages = viewerMessages(locale);
     const isEmptyPdf = pdfData?.byteLength === 0;
 
@@ -157,13 +180,73 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
     }, [pdfData, isEmptyPdf]);
 
     const handleDocumentLoadSuccess = useCallback((pdf) => {
+        try {
+            const savedPage = Number(localStorage.getItem(storageKey));
+            setResumePage(Number.isInteger(savedPage) && savedPage > 1 && savedPage <= pdf.numPages
+                ? savedPage : null);
+        } catch {
+            setResumePage(null);
+        }
         if (pdf.numPages === 0) return;
         // ページの内在幅(拡大率1.0時)を読込時に1回だけ取得する
         pdf.getPage(1).then((page) => {
             const viewport = page.getViewport({ scale: 1 });
             setPageWidth(viewport.width);
         }).catch(err => console.warn('Could not measure PDF page:', err));
-    }, []);
+    }, [storageKey]);
+
+    const saveViewedPage = (pageNumber) => {
+        if (pageNumber === viewedPage.current) return;
+        viewedPage.current = pageNumber;
+        setResumePage(null);
+        try {
+            localStorage.setItem(storageKey, String(pageNumber));
+        } catch {
+            // Reading still works when browser storage is unavailable.
+        }
+    };
+
+    const handleScroll = (event) => {
+        const container = event.currentTarget;
+        const pages = container.firstElementChild?.children;
+        if (!pages?.length || !container.clientHeight) return;
+
+        // Find the page at the viewport midpoint without measuring every page.
+        const midpoint = container.getBoundingClientRect().top + container.clientHeight / 2;
+        let first = 0;
+        let last = pages.length - 1;
+        while (first < last) {
+            const middle = Math.floor((first + last) / 2);
+            if (pages[middle].getBoundingClientRect().bottom < midpoint) first = middle + 1;
+            else last = middle;
+        }
+        const pageNumber = Number(pages[first].dataset.pageNumber);
+        if (Number.isInteger(pageNumber)) {
+            if (pendingResume.current !== pageNumber) pendingResume.current = null;
+            saveViewedPage(pageNumber);
+        }
+    };
+
+    const scrollToPage = (page) => {
+        const container = scrollContainerRef.current;
+        container.scrollTop += page.getBoundingClientRect().top - container.getBoundingClientRect().top
+            - container.clientTop;
+    };
+
+    const handleResume = () => {
+        const page = scrollContainerRef.current?.querySelector(`[data-page-number="${resumePage}"]`);
+        if (!page) return;
+        const canvas = page.querySelector('canvas');
+        pendingResume.current = !canvas || canvas.style.visibility === 'hidden' ? resumePage : null;
+        scrollToPage(page);
+        saveViewedPage(resumePage);
+    };
+
+    const handlePageRendered = (pageNumber, page) => {
+        if (pendingResume.current !== pageNumber) return;
+        pendingResume.current = null;
+        scrollToPage(page);
+    };
 
     // 幅フィットモード中はコンテナ幅に合わせてスケールを算出し、リサイズにも追従する
     useEffect(() => {
@@ -231,7 +314,13 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
     return (
         <div className="pdf-viewer-container" onMouseUp={handleMouseUp}>
             <div className="viewer-toolbar">
-                <div className="toolbar-left"></div>
+                <div className="toolbar-left">
+                    {resumePage && (
+                        <button type="button" className="pdf-resume-button" onClick={handleResume}>
+                            {messages.resumePdfPage.replace('{page}', String(resumePage))}
+                        </button>
+                    )}
+                </div>
                 <div className="zoom-controls">
                     <button className="toolbar-btn" onClick={handleZoomOut} title="縮小">
                         <ZoomOutIcon size={16} />
@@ -251,7 +340,7 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
                 <div className="toolbar-right"></div>
             </div>
             <div style={{ height: 'calc(100% - 40px)', width: '100%' }} className="pdf-container-inner">
-                <div className="pdf-pages-scroll" ref={scrollContainerRef} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
+                <div className="pdf-pages-scroll" ref={scrollContainerRef} onScroll={handleScroll} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
                     <Document
                         key={fileUrl}
                         file={file}
@@ -269,6 +358,7 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
                                     width={pageWidth}
                                     scale={scale}
                                     errorMessage={messages.pdfRenderError}
+                                    onPageRendered={handlePageRendered}
                                 />
                             );
                         })}
