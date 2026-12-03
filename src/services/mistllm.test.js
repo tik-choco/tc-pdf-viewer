@@ -21,7 +21,6 @@ vi.mock('@tik-choco/mistlib-web', () => ({
 }));
 vi.mock('../utils/device.js', () => ({ readDeviceId: () => 'shared-device' }));
 vi.mock('../lib/mistBuildInfo.js', () => ({ captureMistBuildInfo: () => {}, markMistLoadError: () => {} }));
-vi.mock('./mistSignaling.js', () => ({ mistSignalingConfig: () => ({}) }));
 
 describe('shared mist node', () => {
   it('enables room consumer failover by default', async () => {

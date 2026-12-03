@@ -3,7 +3,7 @@ import { getMistNode } from '../utils/mist.js';
 import { readDeviceId } from '../utils/device.js';
 import { publishShared } from './sharedBus.js';
 import { scheduleDriveExport } from './driveExport.js';
-import { sha256Hex } from './driveCrypto.js';
+import { sha256 as sha256Hex } from '@tik-choco/mistvault';
 import { rememberLocalPart } from '../lib/vault/localParts.js';
 import { readMeta, writeTracked } from '../lib/vault/tracking.js';
 

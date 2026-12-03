@@ -32,7 +32,7 @@
 
 import { savePdf, initMist } from './storage.js';
 import { storage_get } from '@tik-choco/mistlib-web';
-import { sha256Hex } from './driveCrypto.js';
+import { sha256 as sha256Hex } from '@tik-choco/mistvault';
 
 export const inboxTopic = 'pdf-viewer-inbox';
 
@@ -217,7 +217,7 @@ async function runImport(record, { addPdf = savePdf, resolveItem = resolveHandof
  * Imports any not-yet-seen items from an inbox record. Safe to call
  * repeatedly (e.g. once on mount plus once per subscription tick) — calls
  * are serialized and idempotent. Never throws; all failures are logged.
- * @param {import('./sharedBus.js').SharedRecord | null | undefined} record
+ * @param {import('@tik-choco/mistseed/bus').SharedRecord | null | undefined} record
  * @param {{addPdf?: typeof savePdf, resolveItem?: typeof resolveHandoffItem, onImported?: (names: string[]) => void}} [options]
  * @returns {Promise<void>}
  */

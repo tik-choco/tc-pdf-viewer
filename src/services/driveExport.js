@@ -13,7 +13,9 @@ import { storage_add, storage_get } from '@tik-choco/mistlib-web';
 import { getMistNode } from '../utils/mist.js';
 import { readDeviceId } from '../utils/device.js';
 import { publishShared, readShared } from './sharedBus.js';
-import { bytesToBase64, encryptJson, generateFolderKey, sha256Hex } from './driveCrypto.js';
+import { bytesToBase64Large } from '@tik-choco/mistai';
+import { sha256 as sha256Hex } from '@tik-choco/mistvault';
+import { encryptJson, generateFolderKey } from './driveCrypto.js';
 
 const FOLDER_EXPORT_TOPIC = 'folder-export';
 const STATE_KEY = 'tc-pdf-viewer-drive-export-v1';
@@ -282,7 +284,7 @@ async function reconcile(state, pdfIndex, customFolders, now, nodeId) {
 
         if (bytes) {
             const folderRecord = state.subfolders.find((folder) => folder.id === folderRecordId) ?? state.folder;
-            const dataUrl = `data:${MIME_TYPE};base64,${bytesToBase64(bytes)}`;
+            const dataUrl = `data:${MIME_TYPE};base64,${bytesToBase64Large(bytes)}`;
             const fileBundle = { version: 1, exportedAt: now, originNode: nodeId, folder: folderRecord, file: { ...record, dataUrl } };
             const encrypted = await encryptJson(fileBundle, state.passphrase);
             const fileCid = await storage_add(`${id}.tc-file.enc.json`, encoder.encode(JSON.stringify(encrypted)));

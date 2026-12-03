@@ -1,6 +1,6 @@
 import { storage_add, storage_get } from '@tik-choco/mistlib-web';
 import { initMist, publishOcrMarkdownIndex } from '../../services/storage.js';
-import { sha256Hex } from '../../services/driveCrypto.js';
+import { sha256 as sha256Hex } from '@tik-choco/mistvault';
 import {
   CATEGORIES, CHANGE_EVENT, META_KEY, PARTS_KEY, TOMBSTONE_AGE, applyTracked,
   readMeta, readPartMap, refreshApplied, savePartLink, savePartMapping,

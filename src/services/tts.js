@@ -20,7 +20,7 @@ import { rooms } from './mistllm';
 import { getSharedLlmConfig } from './aiSettings';
 import { resolveVoice, isNetworkProviderBaseUrl, networkVoiceModelParam, roomIdFromBaseUrl } from '@tik-choco/mistai/llm-config';
 
-/** Matches mistai's MAX_TTS_TEXT_CHARS; also the cap applied on the API route so both behave alike. */
+/** App-level cap applied to both API and room requests. */
 export const MAX_TTS_TEXT_CHARS = 4000;
 
 export const DEFAULT_TTS_VOICE = 'alloy';

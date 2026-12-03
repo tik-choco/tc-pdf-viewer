@@ -1,15 +1,18 @@
 import { createRoomConsumers, createSharedNodeScope } from '@tik-choco/mistai';
 import { MistNode } from '@tik-choco/mistlib-web';
+import { mistSignalingConfig } from '@tik-choco/mistseed/signaling';
 import { captureMistBuildInfo, markMistLoadError } from '../lib/mistBuildInfo.js';
 import { readDeviceId } from '../utils/device.js';
-import { mistSignalingConfig } from './mistSignaling.js';
 
 // Pattern B: storage, PDF sync, consumers and providers all use this one node.
 let node;
 let ready;
 
 function getOrCreateNode() {
-    node ??= new MistNode(readDeviceId(), mistSignalingConfig());
+    if (!node) {
+        const { signaling } = mistSignalingConfig();
+        node = new MistNode(readDeviceId(), { signaling: { ...signaling, mode: 'nostr' } });
+    }
     return node;
 }
 

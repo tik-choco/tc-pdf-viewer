@@ -1,3 +1,6 @@
+import { bytesToBase64Large } from '@tik-choco/mistai';
+import { base64url } from '@tik-choco/mistvault';
+
 // Implements the family's neutral encrypted-bundle crypto (see
 // protocol/docs/data-contracts/docs/encrypted-bundle.md). Output format must
 // stay byte-compatible with any app implementing that contract: AES-GCM 256,
@@ -18,17 +21,6 @@
 const encoder = new TextEncoder();
 const webCryptoIterations = 210000;
 
-/** @param {Uint8Array} bytes @returns {string} */
-export function bytesToBase64(bytes) {
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let index = 0; index < bytes.length; index += chunkSize) {
-        const chunk = bytes.slice(index, index + chunkSize);
-        binary += String.fromCharCode(...chunk);
-    }
-    return btoa(binary);
-}
-
 /** 24 random bytes, base64url-encoded — matches the family's folder-key
  *  format, so any drive-implementing app can use it under its own
  *  folder-key flow. */
@@ -39,7 +31,7 @@ export function generateFolderKey() {
     }
     const bytes = new Uint8Array(24);
     cryptoApi.getRandomValues(bytes);
-    return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return base64url(bytes);
 }
 
 /**
@@ -61,16 +53,10 @@ export async function encryptJson(value, passphrase) {
         algorithm: 'AES-GCM',
         kdf: 'PBKDF2-SHA256',
         iterations: webCryptoIterations,
-        salt: bytesToBase64(salt),
-        iv: bytesToBase64(iv),
-        cipherText: bytesToBase64(new Uint8Array(encrypted)),
+        salt: bytesToBase64Large(salt),
+        iv: bytesToBase64Large(iv),
+        cipherText: bytesToBase64Large(new Uint8Array(encrypted)),
     };
-}
-
-/** @param {Uint8Array} bytes @returns {Promise<string>} sha256 hex digest */
-export async function sha256Hex(bytes) {
-    const digest = await subtleCrypto().digest('SHA-256', toArrayBuffer(bytes));
-    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** @param {string} passphrase @param {Uint8Array} salt */
