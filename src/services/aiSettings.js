@@ -22,6 +22,16 @@ function readSettings(key) {
     catch { return null; }
 }
 
+function getBrowserLocale() {
+    const { languages, language } = globalThis.navigator ?? {};
+    for (const preference of languages?.length ? languages : [language]) {
+        const [base, variant] = (preference ?? '').toLowerCase().split('-');
+        if (base === 'en' || base === 'ja') return base;
+        if (base === 'zh') return ['hant', 'tw', 'hk', 'mo'].includes(variant) ? 'zh-TW' : 'zh-CN';
+    }
+    return 'ja';
+}
+
 /** @returns {import('@tik-choco/mistai/preact').LlmLocalSettings & {locale: string, promptTemplate: string, targetLanguages: string[]}} */
 function normalizeSettings(saved = {}) {
     const tasks = Object.fromEntries(AI_TASKS.map(id => {
@@ -39,7 +49,7 @@ function normalizeSettings(saved = {}) {
         .filter((ref, index, refs) => refs.findIndex(r => r.providerId === ref.providerId && r.model === ref.model) === index).slice(0, 8);
     return {
         tasks, roomProvide, recentModels,
-        locale: ['ja', 'en', 'zh-CN', 'zh-TW'].includes(saved.locale) ? saved.locale : 'ja',
+        locale: ['ja', 'en', 'zh-CN', 'zh-TW'].includes(saved.locale) ? saved.locale : getBrowserLocale(),
         promptTemplate: saved.promptTemplate || DEFAULT_PROMPT,
         targetLanguages: Array.isArray(saved.targetLanguages) && saved.targetLanguages.length ? saved.targetLanguages : DEFAULT_LANGUAGES,
     };
