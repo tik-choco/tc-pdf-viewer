@@ -9,9 +9,10 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
 
-export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy, sendMessage } = viewerMessages(locale);
+export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+    const { copy, sendMessage, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
+    const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const scrollRef = useRef(null);
@@ -24,9 +25,13 @@ export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName
         stickToBottomRef.current = true;
         if (currentPdfName) {
             loadChatMessages(currentPdfName).then((saved) => {
-                if (!cancelled) setMessages(saved);
+                if (!cancelled) {
+                    setMessages(saved);
+                    setHistoryPdfName(currentPdfName);
+                }
             });
         } else {
+            setHistoryPdfName(null);
             setMessages([]);
         }
         return () => {
@@ -62,16 +67,15 @@ export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName
         }
     }, [messages, isLoading]);
 
-    const handleSend = async (e) => {
-        e?.preventDefault();
-        if (!input.trim() || isLoading) return;
+    const handleSend = async (prompt) => {
+        if (!prompt.trim() || loadingRef.current) return;
         chatRevisionRef.current += 1;
         loadingRef.current = true;
 
         // Sending is an explicit "show me what comes next" gesture.
         stickToBottomRef.current = true;
 
-        const userMsg = { role: 'user', content: input };
+        const userMsg = { role: 'user', content: prompt };
         const newMessages = [...messages, userMsg];
         setMessages(newMessages);
         if (currentPdfName) saveChatMessages(currentPdfName, newMessages).catch((err) => console.warn('failed to save chat message', err));
@@ -144,6 +148,11 @@ export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName
                     <div className="chat-welcome">
                         <Bot size={32} />
                         <p>ドキュメントについて質問できます！</p>
+                        {hasPdf && historyPdfName === currentPdfName && [chatStarterSummary, chatStarterKeyPoints].map(prompt => (
+                            <button key={prompt} type="button" className="secondary-action" onClick={() => handleSend(prompt)}>
+                                {prompt}
+                            </button>
+                        ))}
                     </div>
                 )}
                 {messages.map((m, idx) => (
@@ -185,14 +194,17 @@ export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName
                 )}
             </div>
 
-            <form className="chat-input-area" onSubmit={handleSend}>
+            <form className="chat-input-area" onSubmit={e => {
+                e.preventDefault();
+                handleSend(input);
+            }}>
                 <textarea
                     value={input}
                     onInput={e => setInput(e.target.value)}
                     onKeyDown={e => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
-                            handleSend();
+                            handleSend(input);
                         }
                     }}
                     placeholder="質問を入力..."

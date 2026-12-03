@@ -1462,6 +1462,7 @@ export function App() {
             locale={currentAiSettings.locale}
             lastExplainedText={lastHoverText}
             currentPdfName={currentPdfName}
+            hasPdf={Boolean(pdfData)}
             pdfContent={pdfContent}
             ocrMarkdown={ocrMarkdown}
             onResizerMouseDown={() => setIsResizingChat(true)}

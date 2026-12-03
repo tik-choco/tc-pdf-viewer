@@ -1,4 +1,7 @@
 import { expect, test, vi } from 'vitest';
+import { useState } from 'preact/hooks';
+import { chatAi } from '../services/ai';
+import { saveChatMessages } from '../services/storage';
 import Chat from './Chat';
 import MarkdownViewer from './MarkdownViewer';
 
@@ -9,9 +12,9 @@ vi.mock('../services/storage', () => ({
     clearChatMessages: vi.fn(),
 }));
 vi.mock('preact/hooks', () => ({
-    useState: initial => [Array.isArray(initial) ? [
+    useState: vi.fn(initial => [Array.isArray(initial) ? [
         { role: 'assistant', content: 'Fixture reply' },
-    ] : typeof initial === 'function' ? initial() : initial, vi.fn()],
+    ] : typeof initial === 'function' ? initial() : initial, vi.fn()]),
     useEffect: vi.fn(),
     useMemo: calculate => calculate(),
     useRef: current => ({ current }),
@@ -63,4 +66,42 @@ test.each([
             .map(node => node.props.children);
         expect(labels).toEqual(ocrSource === staleSource ? [unknown, stale] : [stale, unknown]);
     }
+});
+
+test.each([
+    ['ja', 'このドキュメントを要約して', '重要なポイントを挙げて'],
+    ['en', 'Summarize this document', 'List the key points'],
+    ['zh-CN', '总结这份文档', '列出要点'],
+    ['zh-TW', '摘要這份文件', '列出重點'],
+])('%s sends a localized starter question from an empty chat', async (locale, summary, keyPoints) => {
+    const currentPdfName = 'fixture.pdf';
+    const props = { isOpen: true, locale, currentPdfName, pdfContent: 'Fixture document text' };
+    const starterButtons = hasPdf => [...elements(Chat({ ...props, hasPdf }))]
+        .filter(node => node.type === 'button' && node.props.className === 'secondary-action');
+
+    expect(starterButtons(true)).toHaveLength(0); // Restored history exists.
+
+    vi.mocked(useState).mockReturnValueOnce([[], vi.fn()]);
+    expect(starterButtons(true)).toHaveLength(0); // History is still loading.
+
+    vi.mocked(useState)
+        .mockReturnValueOnce([[], vi.fn()])
+        .mockReturnValueOnce([currentPdfName, vi.fn()]);
+    expect(starterButtons(false)).toHaveLength(0);
+
+    vi.mocked(useState)
+        .mockReturnValueOnce([[], vi.fn()])
+        .mockReturnValueOnce([currentPdfName, vi.fn()]);
+    const buttons = starterButtons(true);
+    expect(buttons.map(button => button.props.children)).toEqual([summary, keyPoints]);
+
+    vi.mocked(chatAi).mockClear().mockResolvedValue('Fixture reply');
+    vi.mocked(saveChatMessages).mockResolvedValue(undefined);
+    await buttons[0].props.onClick();
+    expect(chatAi).toHaveBeenCalledExactlyOnceWith(
+        [expect.objectContaining({ role: 'system', content: expect.stringContaining(props.pdfContent) }),
+            { role: 'user', content: summary }],
+        'chat',
+        expect.objectContaining({ stream: true }),
+    );
 });
