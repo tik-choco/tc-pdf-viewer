@@ -10,6 +10,7 @@ import { loadPdf, renamePdf, getPdfList as loadPdfList, prefetchPdf, saveOcrMark
 import { scheduleDriveExport } from './services/driveExport';
 import { extractText, renderPdfPagesToImages, getPdfPageCount } from './services/pdf';
 import { explainText, translateText, translateMarkdown, getAiSettings, saveAiSettings, ocrImagesToMarkdown, summarizeOcrMarkdown, splitMarkdownForTranslation } from './services/ai';
+import { subscribeAiSettings } from './services/aiSettings.js';
 import { PanelLeftClose, PanelLeftOpen, MessageCircle, RefreshCw, FileText, X } from 'lucide-preact';
 import { useSync } from './hooks/useSync';
 import { useAiRooms } from './hooks/useAiRooms';
@@ -239,7 +240,11 @@ export function App() {
     return () => { revision += 1; window.removeEventListener(APPLIED_EVENT, refreshCurrent); };
   }, []);
 
-  const currentAiSettings = getAiSettings();
+  const [currentAiSettings, setCurrentAiSettings] = useState(getAiSettings);
+  useEffect(() => subscribeAiSettings(() => setCurrentAiSettings(getAiSettings())), []);
+  useEffect(() => {
+    document.documentElement.lang = currentAiSettings.locale;
+  }, [currentAiSettings.locale]);
   const messages = viewerMessages(currentAiSettings.locale);
 
   const syncState = useMemo(() => ({
