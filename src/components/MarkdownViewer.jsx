@@ -4,6 +4,28 @@ import { renderMarkdown } from '../utils/markdown';
 import { getSourceFreshness } from '../utils/sourceFreshness';
 import { viewerMessages } from '../i18n/viewer.js';
 
+const MODE_KEY = 'tc-pdf-markdown-mode';
+const FONT_SCALE_KEY = 'tc-pdf-markdown-font-scale';
+const MODES = ['preview', 'translation', 'source', 'compare'];
+
+const clampFontScale = scale => Math.min(180, Math.max(70, scale));
+
+function readPreference(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function savePreference(key, value) {
+    try {
+        localStorage.setItem(key, String(value));
+    } catch {
+        /* The viewer still works when storage is unavailable. */
+    }
+}
+
 function SourceBadge({ entry, currentPdfCid, messages }) {
     const freshness = getSourceFreshness(entry, currentPdfCid);
     if (!freshness) return null;
@@ -40,8 +62,16 @@ export default function MarkdownViewer({
     onTranslate,
     modeRequest = null,
 }) {
-    const [mode, setMode] = useState('preview');
-    const [fontScale, setFontScale] = useState(100);
+    const [mode, setMode] = useState(() => {
+        if (MODES.includes(modeRequest?.mode)) return modeRequest.mode;
+        const preferredMode = readPreference(MODE_KEY);
+        return MODES.includes(preferredMode) ? preferredMode : 'preview';
+    });
+    const [fontScale, setFontScale] = useState(() => {
+        const stored = readPreference(FONT_SCALE_KEY);
+        const scale = stored?.trim() ? Number(stored) : NaN;
+        return Number.isFinite(scale) ? clampFontScale(scale) : 100;
+    });
     const [selectedLanguage, setSelectedLanguage] = useState(targetLanguage);
     const bodyRef = useRef(null);
     const html = useMemo(() => renderMarkdown(markdown), [markdown]);
@@ -60,7 +90,7 @@ export default function MarkdownViewer({
     const editorStyle = { fontSize: `${0.88 * (fontScale / 100)}rem` };
 
     const changeFontScale = (delta) => {
-        setFontScale(current => Math.min(180, Math.max(70, current + delta)));
+        setFontScale(current => clampFontScale(current + delta));
     };
 
     useEffect(() => {
@@ -68,9 +98,12 @@ export default function MarkdownViewer({
     }, [targetLanguage]);
 
     useEffect(() => {
-        if (!modeRequest?.mode) return;
+        if (!MODES.includes(modeRequest?.mode)) return;
         setMode(modeRequest.mode);
     }, [modeRequest?.id, modeRequest?.mode]);
+
+    useEffect(() => savePreference(MODE_KEY, mode), [mode]);
+    useEffect(() => savePreference(FONT_SCALE_KEY, fontScale), [fontScale]);
 
     useEffect(() => {
         const body = bodyRef.current;
@@ -79,10 +112,7 @@ export default function MarkdownViewer({
         const handleWheel = (event) => {
             if (!event.ctrlKey || !body.contains(document.activeElement)) return;
             event.preventDefault();
-            setFontScale(current => {
-                const delta = event.deltaY < 0 ? 10 : -10;
-                return Math.min(180, Math.max(70, current + delta));
-            });
+            changeFontScale(event.deltaY < 0 ? 10 : -10);
         };
 
         body.addEventListener('wheel', handleWheel, { passive: false });

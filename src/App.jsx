@@ -109,7 +109,7 @@ export function App() {
   const [markdownTranslateStatus, setMarkdownTranslateStatus] = useState('');
   const [markdownTranslateError, setMarkdownTranslateError] = useState('');
   const [aiJobs, setAiJobs] = useState([]);
-  const [markdownModeRequest, setMarkdownModeRequest] = useState({ mode: 'preview', id: 0 });
+  const [markdownModeRequest, setMarkdownModeRequest] = useState(null);
 
   // 初回起動ウィザード: 新規ユーザーのみ表示 + 設定から再表示可
   const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding());
@@ -1211,7 +1211,7 @@ export function App() {
     const language = job.language || lastLangRef.current;
 
     setDocumentViewMode('markdown');
-    setMarkdownModeRequest(current => ({ mode, id: current.id + 1 }));
+    setMarkdownModeRequest(current => ({ mode, id: (current?.id ?? 0) + 1 }));
 
     if (job.type === 'translation' && language) {
       setLastLang(language);

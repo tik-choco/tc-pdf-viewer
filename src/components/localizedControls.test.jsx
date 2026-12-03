@@ -11,7 +11,7 @@ vi.mock('../services/storage', () => ({
 vi.mock('preact/hooks', () => ({
     useState: initial => [Array.isArray(initial) ? [
         { role: 'assistant', content: 'Fixture reply' },
-    ] : initial, vi.fn()],
+    ] : typeof initial === 'function' ? initial() : initial, vi.fn()],
     useEffect: vi.fn(),
     useMemo: calculate => calculate(),
     useRef: current => ({ current }),
