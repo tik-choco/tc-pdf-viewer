@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
 import { viewerMessages } from './i18n/viewer.js';
+import { formatJobMessage, getAiJobTitle, getAiJobStatusText } from './i18n/aiJobs.js';
 import Sidebar from './components/Sidebar';
 import PdfViewer from './components/PdfViewer';
 import MarkdownViewer from './components/MarkdownViewer';
@@ -37,26 +38,6 @@ function isSameAiJob(job, draft) {
   return job.type === draft.type
     && job.pdfName === draft.pdfName
     && (job.language || '') === (draft.language || '');
-}
-
-function getAiJobKindLabel(job) {
-  if (job.type === 'summary') return 'Summary';
-  return job.type === 'translation' ? 'Translate' : 'OCR';
-}
-
-function getAiJobTitle(job) {
-  const language = job.language ? ` to ${job.language}` : '';
-  return `${getAiJobKindLabel(job)}${language}: ${job.pdfName}`;
-}
-
-function getAiJobStatusText(job, messages) {
-  if (!job) return '';
-  if (job.status === 'queued') return 'Queued';
-  if (job.status === 'cancelling') return 'Cancelling...';
-  if (job.status === 'cancelled') return 'Cancelled';
-  if (job.status === 'failed') return messages[job.error];
-  if (job.status === 'complete') return job.progress || 'Done';
-  return job.progress || 'Running...';
 }
 
 function isCancelError(err) {
@@ -438,7 +419,7 @@ export function App() {
         type: 'summary',
         pdfName,
         status: 'running',
-        progress: 'Generating summary...',
+        progress: 'jobSummarizing',
         error: '',
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -448,7 +429,7 @@ export function App() {
       .then(() => {
         markAiJob(jobId, {
           status: 'complete',
-          progress: 'Summary saved',
+          progress: 'jobSummarySaved',
         });
         scheduleAiJobRemoval(jobId);
       })
@@ -456,14 +437,12 @@ export function App() {
         if (isCancelError(err)) {
           markAiJob(jobId, {
             status: 'cancelled',
-            progress: 'Cancelled',
             error: '',
           });
         } else {
           console.warn('Failed to generate OCR summary in background:', err);
           markAiJob(jobId, {
             status: 'failed',
-            progress: 'Summary failed',
             error: 'summaryFailed',
           });
         }
@@ -476,7 +455,7 @@ export function App() {
 
   const runOcrJob = useCallback(async (job, signal) => {
     markAiJob(job.id, {
-      progress: 'Loading PDF...',
+      progress: 'jobLoading',
       done: 0,
       total: null,
     });
@@ -510,7 +489,8 @@ export function App() {
     if (restoredCount > 0) {
       const progress = `Running LLM OCR... ${done}/${pageCount} (resumed ${restoredCount})`;
       markAiJob(job.id, {
-        progress,
+        progress: 'jobResumed',
+        resumed: restoredCount,
         done,
         total: pageCount,
       });
@@ -529,7 +509,7 @@ export function App() {
         pageNumbers: pendingPageNumbers,
         onProgress: ({ done: renderDone, total: renderTotal }) => {
           markAiJob(job.id, {
-            progress: `Rendering PDF pages... ${renderDone}/${renderTotal}`,
+            progress: 'jobRendering',
             done: renderDone,
             total: renderTotal,
           });
@@ -547,7 +527,7 @@ export function App() {
       const pageIndex = pageNumber - 1;
       const progress = `Running LLM OCR... ${done}/${pageCount}`;
       markAiJob(job.id, {
-        progress,
+        progress: 'jobReading',
         done,
         total: pageCount,
       });
@@ -572,7 +552,7 @@ export function App() {
 
       const progressAfter = `Running LLM OCR... ${done}/${pageCount}`;
       markAiJob(job.id, {
-        progress: progressAfter,
+        progress: 'jobReading',
         done,
         total: pageCount,
       });
@@ -595,7 +575,7 @@ export function App() {
     clearJobCheckpoint(key);
 
     markAiJob(job.id, {
-      progress: 'Generating summary...',
+      progress: 'jobSummarizing',
       done: pageCount,
       total: pageCount,
     });
@@ -617,7 +597,7 @@ export function App() {
 
     markAiJob(job.id, {
       status: 'complete',
-      progress: 'OCR saved',
+      progress: 'jobOcrSaved',
       done: pageCount,
       total: pageCount,
     });
@@ -626,7 +606,8 @@ export function App() {
   const runTranslationJob = useCallback(async (job, signal) => {
     const language = job.language || lastLangRef.current || '日本語';
     markAiJob(job.id, {
-      progress: `Translating to ${language}...`,
+      progress: 'jobTranslating',
+      language,
       done: 0,
       total: null,
     });
@@ -639,7 +620,7 @@ export function App() {
     const translated = await translateMarkdown(job.markdown, language, ({ done, total, translatedMarkdown }) => {
       const progress = `Translating to ${language}... ${done}/${total}`;
       markAiJob(job.id, {
-        progress,
+        progress: 'jobTranslationProgress',
         done,
         total,
       });
@@ -668,7 +649,7 @@ export function App() {
 
     markAiJob(job.id, {
       status: 'complete',
-      progress: `Translated to ${language}`,
+      progress: 'jobTranslationSaved',
     });
   }, [markAiJob]);
 
@@ -683,7 +664,7 @@ export function App() {
     aiJobControllersRef.current.set(nextJob.id, controller);
     markAiJob(nextJob.id, {
       status: 'running',
-      progress: 'Starting...',
+      progress: 'jobStarting',
       startedAt: Date.now(),
       error: '',
     });
@@ -694,7 +675,6 @@ export function App() {
         if (isCancelError(err)) {
           markAiJob(nextJob.id, {
             status: 'cancelled',
-            progress: 'Cancelled',
             error: '',
           });
           if (nextJob.type === 'ocr' && currentPdfNameRef.current === nextJob.pdfName) {
@@ -710,7 +690,6 @@ export function App() {
           const error = nextJob.type === 'ocr' ? 'ocrFailed' : 'translationFailed';
           markAiJob(nextJob.id, {
             status: 'failed',
-            progress: 'Failed',
             error,
           });
 
@@ -745,7 +724,6 @@ export function App() {
       ...draft,
       id: nextAiJobIdRef.current,
       status: 'queued',
-      progress: 'Queued',
       error: '',
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -767,7 +745,6 @@ export function App() {
     if (job.status === 'queued') {
       markAiJob(jobId, {
         status: 'cancelled',
-        progress: 'Cancelled',
         error: '',
       });
       scheduleAiJobRemoval(jobId);
@@ -776,7 +753,6 @@ export function App() {
 
     markAiJob(jobId, {
       status: 'cancelling',
-      progress: 'Cancelling...',
       error: '',
     });
     aiJobControllersRef.current.get(jobId)?.abort();
@@ -1485,8 +1461,8 @@ export function App() {
         <div className="ai-queue-toast">
           <div className="ai-queue-header">
             <RefreshCw size={13} className={runningAiJob ? 'spinning' : ''} />
-            <span>{runningAiJob ? 'AI processing' : 'AI queue'}</span>
-            {queuedAiJobCount > 0 && <span className="ai-queue-count">{queuedAiJobCount} queued</span>}
+            <span>{runningAiJob ? messages.jobProcessing : messages.jobQueue}</span>
+            {queuedAiJobCount > 0 && <span className="ai-queue-count">{formatJobMessage(messages.jobCount, { count: queuedAiJobCount })}</span>}
           </div>
           <div className="ai-queue-list">
             {visibleAiJobs.map(job => (
@@ -1502,10 +1478,10 @@ export function App() {
                     openAiJobTarget(job);
                   }
                 }}
-                title={`Open ${job.pdfName}`}
+                title={formatJobMessage(messages.jobOpen, { name: job.pdfName })}
               >
                 <div className="ai-queue-item-main">
-                  <div className="ai-queue-item-title">{getAiJobTitle(job)}</div>
+                  <div className="ai-queue-item-title">{getAiJobTitle(job, messages)}</div>
                   <div className="ai-queue-item-status">{getAiJobStatusText(job, messages)}</div>
                 </div>
                 {(job.status === 'queued' || job.status === 'running') && (
@@ -1516,7 +1492,7 @@ export function App() {
                       event.stopPropagation();
                       cancelAiJob(job.id);
                     }}
-                    title="Cancel job"
+                    title={messages.jobCancel}
                   >
                     <X size={13} />
                   </button>
