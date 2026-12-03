@@ -6,6 +6,10 @@ import { SettingsPanel } from './sidebar/SettingsPanel';
 import { useTheme } from '../hooks/useTheme';
 
 export default function Sidebar({
+    locale,
+    onOpenPdf,
+    onTrySamplePdf,
+    isOpeningPdf,
     onSelectPdf,
     onImportPdfs,
     currentPdfName,
@@ -63,6 +67,10 @@ export default function Sidebar({
             <div className="sidebar-content">
                 {view === 'files' ? (
                     <FileBrowser
+                        locale={locale}
+                        onOpenPdf={onOpenPdf}
+                        onTrySamplePdf={onTrySamplePdf}
+                        isOpeningPdf={isOpeningPdf}
                         currentPdfName={currentPdfName}
                         onSelectPdf={onSelectPdf}
                         onImportPdfs={onImportPdfs}

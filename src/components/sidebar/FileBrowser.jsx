@@ -17,9 +17,14 @@ import {
     reorderFolderBefore,
     reorderFile,
 } from './sidebarUtils';
+import { viewerMessages } from '../../i18n/viewer';
 import { createZip, sanitizeZipSegment } from '../../utils/zip';
 
 export function FileBrowser({
+    locale,
+    onOpenPdf,
+    onTrySamplePdf,
+    isOpeningPdf,
     currentPdfName,
     onSelectPdf,
     onImportPdfs,
@@ -29,6 +34,7 @@ export function FileBrowser({
     setCustomFolders,
     ocrMarkdownIndex,
 }) {
+    const messages = viewerMessages(locale);
     const [isUploading, setIsUploading] = useState(false);
     const [expandedFolders, setExpandedFolders] = useState([DEFAULT_FOLDER]);
     const [editingFile, setEditingFile] = useState(null);
@@ -341,6 +347,20 @@ export function FileBrowser({
                     />
                 ))}
             </div>
+
+            {pdfs.length === 0 && (
+                <div className="pdf-start">
+                    <p>{messages.emptyFileBrowser}</p>
+                    <div className="pdf-start-actions">
+                        <button type="button" className="primary" disabled={isOpeningPdf} onClick={onOpenPdf}>
+                            {messages.openPdfFile}
+                        </button>
+                        <button type="button" className="secondary-action" disabled={isOpeningPdf} onClick={onTrySamplePdf}>
+                            {messages.trySamplePdf}
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="file-bottom-bar">
                 <button className="new-folder-top-btn" onClick={() => setIsAddingFolder(true)} style={{ width: '100%' }}>

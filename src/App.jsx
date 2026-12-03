@@ -914,6 +914,9 @@ export function App() {
     await handleSelectPdf(files[0].name);
   };
 
+  const handleOpenPdf = () => emptyPdfInputRef.current.click();
+  const handleTrySamplePdf = () => openFromEmptyState();
+
   const openFromEmptyState = async (file) => {
     setIsOpeningPdf(true);
     try {
@@ -1266,7 +1269,22 @@ export function App() {
         '--chat-width': `${chatWidth}px`
       }}
     >
+      <input
+        ref={emptyPdfInputRef}
+        type="file"
+        accept="application/pdf"
+        hidden
+        onChange={event => {
+          const file = event.currentTarget.files[0];
+          event.currentTarget.value = '';
+          if (file) openFromEmptyState(file);
+        }}
+      />
       <Sidebar
+        locale={currentAiSettings.locale}
+        onOpenPdf={handleOpenPdf}
+        onTrySamplePdf={handleTrySamplePdf}
+        isOpeningPdf={isOpeningPdf}
         onSelectPdf={handleSelectPdf}
         onImportPdfs={importPdfs}
         currentPdfName={currentPdfName}
@@ -1384,21 +1402,10 @@ export function App() {
               <div className="pdf-viewer-container empty-state pdf-start">
                 {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
                 <div className="pdf-start-actions">
-                  <input
-                    ref={emptyPdfInputRef}
-                    type="file"
-                    accept="application/pdf"
-                    hidden
-                    onChange={event => {
-                      const file = event.currentTarget.files[0];
-                      event.currentTarget.value = '';
-                      if (file) openFromEmptyState(file);
-                    }}
-                  />
-                  <button type="button" className="primary" disabled={isOpeningPdf} onClick={() => emptyPdfInputRef.current.click()}>
+                  <button type="button" className="primary" disabled={isOpeningPdf} onClick={handleOpenPdf}>
                     {messages.openPdfFile}
                   </button>
-                  <button type="button" className="secondary-action" disabled={isOpeningPdf} onClick={() => openFromEmptyState()}>
+                  <button type="button" className="secondary-action" disabled={isOpeningPdf} onClick={handleTrySamplePdf}>
                     {messages.trySamplePdf}
                   </button>
                 </div>
