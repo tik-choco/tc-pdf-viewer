@@ -10,7 +10,7 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 const STICK_THRESHOLD_PX = 32;
 
 export default function Chat({ locale, lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy } = viewerMessages(locale);
+    const { copy, sendMessage } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -199,7 +199,7 @@ export default function Chat({ locale, lastExplainedText, currentPdfName, pdfCon
                     rows={1}
                     autoComplete="off"
                 />
-                <button type="submit" disabled={!input.trim() || isLoading}>
+                <button type="submit" aria-label={sendMessage} disabled={!input.trim() || isLoading}>
                     <Send size={18} />
                 </button>
             </form>
