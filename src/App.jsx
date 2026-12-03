@@ -1573,7 +1573,7 @@ export function App() {
         </div>
       )}
 
-      {showOnboarding && <Onboarding onClose={closeOnboarding} />}
+      {showOnboarding && <Onboarding locale={currentAiSettings.locale} onClose={closeOnboarding} />}
     </div>
   );
 }

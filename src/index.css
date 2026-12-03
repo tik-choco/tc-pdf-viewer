@@ -3008,6 +3008,24 @@ button:not(:disabled):active {
   line-height: 1.7;
 }
 
+.ob-languages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ob-languages .ob-btn {
+  min-height: 44px;
+}
+
+.ob-languages .ob-btn[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 .ob-step-head .ob-title {
   font-size: 1.15rem;
   text-align: left;
