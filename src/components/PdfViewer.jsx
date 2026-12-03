@@ -5,6 +5,7 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import { Download, ZoomIn as ZoomInIcon, ZoomOut as ZoomOutIcon, MoveHorizontal } from 'lucide-preact';
 import { pdfJsAssetUrls } from '../services/pdfAssets';
 import { viewerMessages } from '../i18n/viewer.js';
+import { MIN_ZOOM, MAX_ZOOM, nextZoom, prevZoom, handlePdfViewerKeyDown } from './pdfViewerControls.js';
 
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -13,10 +14,6 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/build/pdf.worker.min.mjs',
     import.meta.url
 ).toString();
-
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 5.0;
-const ZOOM_STEP = 0.05;
 
 const documentOptions = {
     cMapUrl: pdfJsAssetUrls.cMapUrl,
@@ -163,6 +160,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
     const [resumePage, setResumePage] = useState(null);
     const viewedPage = useRef(1);
     const pendingResume = useRef(null);
+    const keyboardScrollTop = useRef(null);
     const messages = viewerMessages(locale);
     const isEmptyPdf = pdfData?.byteLength === 0;
 
@@ -195,7 +193,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
         }).catch(err => console.warn('Could not measure PDF page:', err));
     }, [storageKey]);
 
-    const saveViewedPage = (pageNumber) => {
+    const saveViewedPage = useCallback((pageNumber) => {
         if (pageNumber === viewedPage.current) return;
         viewedPage.current = pageNumber;
         setResumePage(null);
@@ -204,10 +202,13 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
         } catch {
             // Reading still works when browser storage is unavailable.
         }
-    };
+    }, [storageKey]);
 
     const handleScroll = (event) => {
         const container = event.currentTarget;
+        // Keep the keyboard-selected page when several pages fit in the viewport.
+        if (container.scrollTop === keyboardScrollTop.current) return;
+        keyboardScrollTop.current = null;
         const pages = container.firstElementChild?.children;
         if (!pages?.length || !container.clientHeight) return;
 
@@ -227,15 +228,16 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
         }
     };
 
-    const scrollToPage = (page) => {
+    const scrollToPage = useCallback((page) => {
         const container = scrollContainerRef.current;
         container.scrollTop += page.getBoundingClientRect().top - container.getBoundingClientRect().top
             - container.clientTop;
-    };
+    }, []);
 
     const handleResume = () => {
         const page = scrollContainerRef.current?.querySelector(`[data-page-number="${resumePage}"]`);
         if (!page) return;
+        keyboardScrollTop.current = null;
         const canvas = page.querySelector('canvas');
         pendingResume.current = !canvas || canvas.style.visibility === 'hidden' ? resumePage : null;
         scrollToPage(page);
@@ -267,17 +269,46 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
 
     const handleZoomIn = useCallback(() => {
         setFitWidth(false);
-        setScale((prev) => Math.min(MAX_ZOOM, Math.round((prev + ZOOM_STEP) * 100) / 100));
+        setScale(nextZoom);
     }, []);
 
     const handleZoomOut = useCallback(() => {
         setFitWidth(false);
-        setScale((prev) => Math.max(MIN_ZOOM, Math.round((prev - ZOOM_STEP) * 100) / 100));
+        setScale(prevZoom);
     }, []);
 
     const handleFitWidth = useCallback(() => {
         setFitWidth(true);
     }, []);
+
+    useEffect(() => {
+        if (!fileUrl) return;
+
+        const handleKeyDown = (event) => handlePdfViewerKeyDown(event, {
+            zoomIn: handleZoomIn,
+            zoomOut: handleZoomOut,
+            resetZoom: () => {
+                setFitWidth(false);
+                setScale(1);
+            },
+            movePage: (offset) => {
+                const container = scrollContainerRef.current;
+                if (!container?.querySelector('[data-page-number]')) return false;
+                const pageNumber = viewedPage.current + offset;
+                const page = container.querySelector(`[data-page-number="${pageNumber}"]`);
+                if (page) {
+                    pendingResume.current = null;
+                    scrollToPage(page);
+                    keyboardScrollTop.current = container.scrollTop;
+                    saveViewedPage(pageNumber);
+                }
+                return true;
+            },
+        });
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [fileUrl, handleZoomIn, handleZoomOut, scrollToPage, saveViewedPage]);
 
     const handleMouseUp = useCallback(() => {
         setTimeout(() => {
