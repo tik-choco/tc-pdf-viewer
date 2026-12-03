@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
+import { viewerMessages } from './i18n/viewer.js';
 import Sidebar from './components/Sidebar';
 import PdfViewer from './components/PdfViewer';
 import MarkdownViewer from './components/MarkdownViewer';
@@ -48,12 +49,12 @@ function getAiJobTitle(job) {
   return `${getAiJobKindLabel(job)}${language}: ${job.pdfName}`;
 }
 
-function getAiJobStatusText(job) {
+function getAiJobStatusText(job, messages) {
   if (!job) return '';
   if (job.status === 'queued') return 'Queued';
   if (job.status === 'cancelling') return 'Cancelling...';
   if (job.status === 'cancelled') return 'Cancelled';
-  if (job.status === 'failed') return `Failed: ${job.error || 'Unknown error'}`;
+  if (job.status === 'failed') return messages[job.error];
   if (job.status === 'complete') return job.progress || 'Done';
   return job.progress || 'Running...';
 }
@@ -105,6 +106,7 @@ async function prefetchPdfsWithLimit(files, onProgress) {
 export function App() {
   const [currentPdfName, setCurrentPdfName] = useState(null);
   const [pdfData, setPdfData] = useState(null);
+  const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const [pdfContent, setPdfContent] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
@@ -220,18 +222,25 @@ export function App() {
         if (hasPendingOcr()) return;
         setCurrentPdfName(null);
         setPdfData(null);
+        setPdfLoadFailed(false);
         setPdfContent('');
         setOcrMarkdown('');
         setTranslatedMarkdown('');
         setHasSavedOcrMarkdown(false);
         return;
       }
-      const current = () => currentRevision === revision && currentPdfNameRef.current === name;
+      const requestId = pdfTextRequestRef.current;
+      const current = () => currentRevision === revision
+        && requestId === pdfTextRequestRef.current && currentPdfNameRef.current === name;
       const language = lastLangRef.current;
-      loadPdf(name).catch(() => null).then(data => {
+      loadPdf(name).catch(err => {
+        console.error('PDF refresh failed:', err);
+        return null;
+      }).then(data => {
         if (!current()) return;
         pdfTextCacheRef.current.delete(name);
         setPdfData(data);
+        setPdfLoadFailed(!data);
         setPdfContent('');
       });
       getOcrMarkdown(name).catch(() => null).then(ocr => {
@@ -250,6 +259,7 @@ export function App() {
   }, []);
 
   const currentAiSettings = getAiSettings();
+  const messages = viewerMessages(currentAiSettings.locale);
 
   const syncState = useMemo(() => ({
     files: pdfs,
@@ -454,7 +464,7 @@ export function App() {
           markAiJob(jobId, {
             status: 'failed',
             progress: 'Summary failed',
-            error: err.message || String(err),
+            error: 'summaryFailed',
           });
         }
         scheduleAiJobRemoval(jobId);
@@ -681,7 +691,6 @@ export function App() {
     const runner = nextJob.type === 'translation' ? runTranslationJob : runOcrJob;
     runner(nextJob, controller.signal)
       .catch((err) => {
-        const message = err.message || String(err);
         if (isCancelError(err)) {
           markAiJob(nextJob.id, {
             status: 'cancelled',
@@ -697,20 +706,22 @@ export function App() {
             setMarkdownTranslateStatus('Translation cancelled');
           }
         } else {
+          console.error('Document job failed:', err);
+          const error = nextJob.type === 'ocr' ? 'ocrFailed' : 'translationFailed';
           markAiJob(nextJob.id, {
             status: 'failed',
             progress: 'Failed',
-            error: message,
+            error,
           });
 
           if (nextJob.type === 'ocr' && currentPdfNameRef.current === nextJob.pdfName) {
-            setOcrError(message);
+            setOcrError(error);
             setOcrStatus('Failed');
           }
           if (nextJob.type === 'translation'
             && currentPdfNameRef.current === nextJob.pdfName
             && lastLangRef.current === nextJob.language) {
-            setMarkdownTranslateError(message);
+            setMarkdownTranslateError(error);
             setMarkdownTranslateStatus('Translation failed');
           }
         }
@@ -788,9 +799,9 @@ export function App() {
 
   const isCurrentOcrBusy = currentOcrJob ? isPendingAiJob(currentOcrJob) : false;
   const isCurrentTranslationBusy = currentTranslationJob ? isPendingAiJob(currentTranslationJob) : false;
-  const currentOcrStatus = currentOcrJob ? getAiJobStatusText(currentOcrJob) : ocrStatus;
+  const currentOcrStatus = currentOcrJob ? getAiJobStatusText(currentOcrJob, messages) : ocrStatus;
   const currentOcrError = currentOcrJob?.status === 'failed' ? currentOcrJob.error : ocrError;
-  const currentTranslationStatus = currentTranslationJob ? getAiJobStatusText(currentTranslationJob) : markdownTranslateStatus;
+  const currentTranslationStatus = currentTranslationJob ? getAiJobStatusText(currentTranslationJob, messages) : markdownTranslateStatus;
   const currentTranslationError = currentTranslationJob?.status === 'failed'
     ? currentTranslationJob.error
     : markdownTranslateError;
@@ -867,6 +878,7 @@ export function App() {
     setIsPdfMasking(true);
     setCurrentPdfName(name);
     setPdfData(null);
+    setPdfLoadFailed(false);
     setPdfContent('');
     setOcrMarkdown('');
     setOcrStatus('');
@@ -875,11 +887,14 @@ export function App() {
     setTranslatedMarkdown('');
     setMarkdownTranslateStatus('');
     setMarkdownTranslateError('');
-    localStorage.setItem('mist_last_pdf', name);
+    let loadedPdf = false;
     try {
+      localStorage.setItem('mist_last_pdf', name);
       const data = await loadPdf(name);
+      if (requestId !== pdfTextRequestRef.current) return;
+      setPdfLoadFailed(!data);
       if (data) {
-        if (requestId !== pdfTextRequestRef.current) return;
+        loadedPdf = true;
         setPdfData(data);
         setIsTooltipVisible(false);
         const savedMarkdown = await getOcrMarkdown(name);
@@ -899,10 +914,11 @@ export function App() {
         }
       }
     } catch (err) {
-      console.error('PDF load error:', err);
+      console.error('Document load failed:', err);
+      if (!loadedPdf && requestId === pdfTextRequestRef.current) setPdfLoadFailed(true);
     } finally {
       setTimeout(() => {
-        setIsPdfMasking(false);
+        if (requestId === pdfTextRequestRef.current) setIsPdfMasking(false);
       }, 0);
     }
   };
@@ -1068,7 +1084,8 @@ export function App() {
       });
       if (generation === streamGenerationRef.current) endTooltipStream(explanation);
     } catch (err) {
-      if (generation === streamGenerationRef.current) endTooltipStream('エラー: ' + err.message);
+      console.error('Could not process selected text:', err);
+      if (generation === streamGenerationRef.current) endTooltipStream(messages.explanationFailed);
     }
   };
 
@@ -1088,7 +1105,8 @@ export function App() {
       });
       if (generation === streamGenerationRef.current) endTooltipStream(translation);
     } catch (err) {
-      if (generation === streamGenerationRef.current) endTooltipStream('エラー: ' + err.message);
+      console.error('Could not process selected text:', err);
+      if (generation === streamGenerationRef.current) endTooltipStream(messages.translationFailed);
     }
   };
 
@@ -1143,7 +1161,8 @@ export function App() {
       }
       setOcrStatus('Saved');
     } catch (err) {
-      setOcrError(err.message || String(err));
+      console.error('Could not save OCR text:', err);
+      setOcrError('ocrSaveFailed');
       setOcrStatus('Save failed');
     }
   };
@@ -1175,7 +1194,8 @@ export function App() {
         sourcePdfCid: ocrMarkdownIndex[currentPdfName]?.sourcePdfCid || null,
       });
     } catch (err) {
-      setMarkdownTranslateError(err.message || String(err));
+      console.error('Could not prepare translation:', err);
+      setMarkdownTranslateError('translationFailed');
       setMarkdownTranslateStatus('Translation failed');
     }
   };
@@ -1344,7 +1364,10 @@ export function App() {
         <div className="viewer-and-chat">
           <div className={`document-viewer-wrapper mode-${documentViewMode}`} style={{ flex: 1, position: 'relative', display: 'flex', minWidth: 0 }}>
             <div className={`pdf-mask ${isPdfMasking ? 'active' : ''}`}></div>
-            {(documentViewMode === 'pdf' || documentViewMode === 'split') && (
+            {pdfLoadFailed && (
+              <div className="pdf-viewer-container empty-state" role="alert">{messages.pdfLoadError}</div>
+            )}
+            {!pdfLoadFailed && (documentViewMode === 'pdf' || documentViewMode === 'split') && (
               <div className="document-pane pdf-pane">
                 <PdfViewer
                   locale={currentAiSettings.locale}
@@ -1358,7 +1381,7 @@ export function App() {
                 />
               </div>
             )}
-            {(documentViewMode === 'markdown' || documentViewMode === 'split') && (
+            {!pdfLoadFailed && (documentViewMode === 'markdown' || documentViewMode === 'split') && (
               <div className="document-pane markdown-pane">
                 <MarkdownViewer
                   locale={currentAiSettings.locale}
@@ -1370,7 +1393,7 @@ export function App() {
                     setOcrMarkdown(value);
                   }}
                   status={currentOcrStatus}
-                  error={currentOcrError}
+                  error={messages[currentOcrError]}
                   isRunning={isCurrentOcrBusy}
                   hasPdf={Boolean(pdfData)}
                   onRunOcr={runOcrToMarkdown}
@@ -1379,7 +1402,7 @@ export function App() {
                   onDownload={downloadOcrMarkdown}
                   translatedMarkdown={translatedMarkdown}
                   translationStatus={currentTranslationStatus}
-                  translationError={currentTranslationError}
+                  translationError={messages[currentTranslationError]}
                   isTranslating={isCurrentTranslationBusy}
                   targetLanguage={lastLang}
                   targetLanguages={getAiSettings().targetLanguages || ['日本語', 'English']}
@@ -1482,7 +1505,7 @@ export function App() {
               >
                 <div className="ai-queue-item-main">
                   <div className="ai-queue-item-title">{getAiJobTitle(job)}</div>
-                  <div className="ai-queue-item-status">{getAiJobStatusText(job)}</div>
+                  <div className="ai-queue-item-status">{getAiJobStatusText(job, messages)}</div>
                 </div>
                 {(job.status === 'queued' || job.status === 'running') && (
                   <button

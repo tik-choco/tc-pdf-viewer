@@ -65,7 +65,12 @@ function refineTextLayerFonts(layerEl, textContent, scale) {
     }
 }
 
-function LazyPage({ pageNumber, width, scale }) {
+function LazyPage({ pageNumber, width, scale, errorMessage }) {
+    const [renderFailed, setRenderFailed] = useState(false);
+    const handleRenderError = (err) => {
+        console.error('PDF page render failed:', err);
+        setRenderFailed(true);
+    };
     const containerRef = useRef(null);
     const [isVisible, setIsVisible] = useState(false);
     const textContentRef = useRef(null);
@@ -112,6 +117,9 @@ function LazyPage({ pageNumber, width, scale }) {
             {isVisible ? (
                 <Page
                     pageNumber={pageNumber}
+                    error={<p role="alert">{errorMessage}</p>}
+                    onRenderError={handleRenderError}
+                    onRenderSuccess={() => setRenderFailed(false)}
                     width={width ? width * scale : undefined}
                     renderTextLayer
                     renderAnnotationLayer
@@ -121,6 +129,7 @@ function LazyPage({ pageNumber, width, scale }) {
             ) : (
                 <div className="pdf-page-placeholder" style={{ width: width ? width * scale : '100%', height: (width ? width * scale : 600) * 1.4 }} />
             )}
+            {isVisible && renderFailed && <p role="alert">{errorMessage}</p>}
         </div>
     );
 }
@@ -153,7 +162,7 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
         pdf.getPage(1).then((page) => {
             const viewport = page.getViewport({ scale: 1 });
             setPageWidth(viewport.width);
-        });
+        }).catch(err => console.warn('Could not measure PDF page:', err));
     }, []);
 
     // 幅フィットモード中はコンテナ幅に合わせてスケールを算出し、リサイズにも追従する
@@ -244,7 +253,9 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
             <div style={{ height: 'calc(100% - 40px)', width: '100%' }} className="pdf-container-inner">
                 <div className="pdf-pages-scroll" ref={scrollContainerRef} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
                     <Document
+                        key={fileUrl}
                         file={file}
+                        error={<p role="alert">{messages.pdfLoadError}</p>}
                         options={documentOptions}
                         onLoadSuccess={handleDocumentLoadSuccess}
                         loading={<div className="pdf-loading">読み込み中...</div>}
@@ -257,6 +268,7 @@ export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
                                     pageNumber={pageNumber}
                                     width={pageWidth}
                                     scale={scale}
+                                    errorMessage={messages.pdfRenderError}
                                 />
                             );
                         })}
