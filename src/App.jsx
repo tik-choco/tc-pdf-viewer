@@ -1347,6 +1347,7 @@ export function App() {
             {(documentViewMode === 'pdf' || documentViewMode === 'split') && (
               <div className="document-pane pdf-pane">
                 <PdfViewer
+                  locale={currentAiSettings.locale}
                   pdfData={pdfData}
                   fileName={currentPdfName}
                   currentPdfCid={pdfs.find(file => file.name === currentPdfName)?.cid}
@@ -1360,6 +1361,7 @@ export function App() {
             {(documentViewMode === 'markdown' || documentViewMode === 'split') && (
               <div className="document-pane markdown-pane">
                 <MarkdownViewer
+                  locale={currentAiSettings.locale}
                   fileName={currentPdfName}
                   markdown={ocrMarkdown}
                   onChange={value => {

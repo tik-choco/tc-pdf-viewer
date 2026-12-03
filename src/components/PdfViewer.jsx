@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'preact/hooks'
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Download, ZoomIn as ZoomInIcon, ZoomOut as ZoomOutIcon, MoveHorizontal } from 'lucide-preact';
 import { pdfJsAssetUrls } from '../services/pdfAssets';
+import { viewerMessages } from '../i18n/viewer.js';
 
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -124,18 +125,19 @@ function LazyPage({ pageNumber, width, scale }) {
     );
 }
 
-export default function PdfViewer({ pdfData, fileName, onHoverText }) {
+export default function PdfViewer({ pdfData, fileName, onHoverText, locale }) {
     const [fileUrl, setFileUrl] = useState(null);
-    const [numPages, setNumPages] = useState(0);
     const [pageWidth, setPageWidth] = useState(null);
     const [scale, setScale] = useState(1);
     const [fitWidth, setFitWidth] = useState(true);
     const scrollContainerRef = useRef(null);
+    const messages = viewerMessages(locale);
+    const isEmptyPdf = pdfData?.byteLength === 0;
 
     const file = useMemo(() => (fileUrl ? { url: fileUrl } : null), [fileUrl]);
 
     useEffect(() => {
-        if (!pdfData) {
+        if (!pdfData || isEmptyPdf) {
             setFileUrl(null);
             return;
         }
@@ -143,10 +145,10 @@ export default function PdfViewer({ pdfData, fileName, onHoverText }) {
         const url = URL.createObjectURL(blob);
         setFileUrl(url);
         return () => URL.revokeObjectURL(url);
-    }, [pdfData]);
+    }, [pdfData, isEmptyPdf]);
 
     const handleDocumentLoadSuccess = useCallback((pdf) => {
-        setNumPages(pdf.numPages);
+        if (pdf.numPages === 0) return;
         // ページの内在幅(拡大率1.0時)を読込時に1回だけ取得する
         pdf.getPage(1).then((page) => {
             const viewport = page.getViewport({ scale: 1 });
@@ -209,10 +211,10 @@ export default function PdfViewer({ pdfData, fileName, onHoverText }) {
         document.body.removeChild(a);
     }, [fileUrl, fileName]);
 
-    if (!pdfData || !fileUrl) {
+    if (!pdfData || isEmptyPdf || !fileUrl) {
         return (
             <div className="pdf-viewer-container empty-state">
-                <p>PDFを選択してください</p>
+                <p>{isEmptyPdf ? messages.emptyPdf : messages.openPdf}</p>
             </div>
         );
     }
@@ -247,7 +249,7 @@ export default function PdfViewer({ pdfData, fileName, onHoverText }) {
                         onLoadSuccess={handleDocumentLoadSuccess}
                         loading={<div className="pdf-loading">読み込み中...</div>}
                     >
-                        {Array.from({ length: numPages }, (_, index) => {
+                        {({ pdf }) => pdf.numPages === 0 ? <p>{messages.emptyPdf}</p> : Array.from({ length: pdf.numPages }, (_, index) => {
                             const pageNumber = index + 1;
                             return (
                                 <LazyPage

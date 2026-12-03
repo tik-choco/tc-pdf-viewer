@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Check, Columns2, Copy, Download, Edit3, Eye, FileText, Languages, RefreshCw, Save, Type, ZoomIn, ZoomOut } from 'lucide-preact';
 import { renderMarkdown } from '../utils/markdown';
 import { getSourceFreshness } from '../utils/sourceFreshness';
+import { viewerMessages } from '../i18n/viewer.js';
 
 function SourceBadge({ entry, currentPdfCid, label }) {
     const freshness = getSourceFreshness(entry, currentPdfCid);
@@ -16,6 +17,7 @@ function SourceBadge({ entry, currentPdfCid, label }) {
 
 export default function MarkdownViewer({
     fileName,
+    locale,
     currentPdfCid,
     ocrSource,
     translationSources,
@@ -44,6 +46,10 @@ export default function MarkdownViewer({
     const bodyRef = useRef(null);
     const html = useMemo(() => renderMarkdown(markdown), [markdown]);
     const translatedHtml = useMemo(() => renderMarkdown(translatedMarkdown), [translatedMarkdown]);
+    const messages = viewerMessages(locale);
+    const hasMarkdown = Boolean(html.trim());
+    const emptyMessage = isRunning ? messages.generatingMarkdown
+        : hasPdf ? messages.emptyMarkdown : messages.openPdf;
     const busy = isRunning || isTranslating;
     const viewerStyle = {
         '--markdown-document-font-size': `${0.95 * (fontScale / 100)}rem`,
@@ -210,9 +216,9 @@ export default function MarkdownViewer({
 
             <div className="markdown-status-bar">
                 <span className={error || translationError ? 'error' : ''}>
-                    {error || translationError || translationStatus || status || (markdown ? 'Ready' : 'No Markdown yet')}
+                    {error || translationError || translationStatus || status || (hasMarkdown ? 'Ready' : mode === 'source' && markdown && emptyMessage)}
                 </span>
-                {markdown && !error && !translationError && <Check size={14} />}
+                {hasMarkdown && !error && !translationError && <Check size={14} />}
             </div>
 
             <div
@@ -227,10 +233,10 @@ export default function MarkdownViewer({
                         style={editorStyle}
                         value={markdown}
                         onInput={e => onChange(e.target.value)}
-                        placeholder={isRunning ? 'Generating OCR Markdown...' : 'Markdown will appear here after OCR.'}
+                        placeholder={emptyMessage}
                         readOnly={busy}
                     />
-                ) : mode === 'translation' && markdown ? (
+                ) : mode === 'translation' && hasMarkdown ? (
                     translatedMarkdown ? (
                         <div
                             className="markdown-document markdown-body"
@@ -247,7 +253,7 @@ export default function MarkdownViewer({
                             </button>
                         </div>
                     )
-                ) : mode === 'compare' && markdown ? (
+                ) : mode === 'compare' && hasMarkdown ? (
                     <div className="markdown-compare">
                         <section className="markdown-compare-pane">
                             <div className="markdown-compare-heading">Original</div>
@@ -277,7 +283,7 @@ export default function MarkdownViewer({
                             )}
                         </section>
                     </div>
-                ) : markdown ? (
+                ) : hasMarkdown ? (
                     <div
                         className="markdown-document markdown-body"
                         style={documentStyle}
@@ -286,11 +292,13 @@ export default function MarkdownViewer({
                 ) : (
                     <div className="markdown-empty-state">
                         <FileText size={36} />
-                        <p>{isRunning ? 'Generating OCR Markdown...' : 'Run OCR to create Markdown for this PDF.'}</p>
-                        <button className="primary" onClick={onRunOcr} disabled={!hasPdf || isRunning}>
-                            <RefreshCw size={16} className={isRunning ? 'spinning' : ''} />
-                            OCR Markdown
-                        </button>
+                        <p>{emptyMessage}</p>
+                        {hasPdf && (
+                            <button className="primary" onClick={onRunOcr} disabled={isRunning}>
+                                <RefreshCw size={16} className={isRunning ? 'spinning' : ''} />
+                                {messages.runOcr}
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

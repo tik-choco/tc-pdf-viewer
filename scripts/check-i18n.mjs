@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { AI_MESSAGES } from '../src/i18n/ai.js';
+import { VIEWER_MESSAGES } from '../src/i18n/viewer.js';
 import { LLM_SETTINGS_MESSAGES } from '@tik-choco/mistai/preact';
 
 let count = 0;
-for (const catalogs of [AI_MESSAGES, LLM_SETTINGS_MESSAGES]) {
+for (const catalogs of [AI_MESSAGES, VIEWER_MESSAGES, LLM_SETTINGS_MESSAGES]) {
     const reference = catalogs.en;
     const keys = Object.keys(reference).sort();
     const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
