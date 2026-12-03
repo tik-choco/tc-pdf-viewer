@@ -5,7 +5,6 @@ import {
     getPdfList,
     loadPdf,
     renamePdf,
-    savePdf,
     updatePdfList,
 } from '../../services/storage';
 import { FolderGroup } from './FolderGroup';
@@ -23,6 +22,7 @@ import { createZip, sanitizeZipSegment } from '../../utils/zip';
 export function FileBrowser({
     currentPdfName,
     onSelectPdf,
+    onImportPdfs,
     pdfs,
     setPdfs,
     customFolders,
@@ -86,12 +86,7 @@ export function FileBrowser({
 
         setIsUploading(true);
         try {
-            for (const file of pdfFiles) {
-                const buffer = await file.arrayBuffer();
-                await savePdf(file.name, new Uint8Array(buffer), folderName);
-            }
-            await loadFiles();
-            onSelectPdf(pdfFiles[0].name);
+            await onImportPdfs(pdfFiles, folderName);
         } catch (err) {
             alert('アップロードに失敗しました。');
         } finally {

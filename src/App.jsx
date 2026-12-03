@@ -6,7 +6,7 @@ import PdfViewer from './components/PdfViewer';
 import MarkdownViewer from './components/MarkdownViewer';
 import Tooltip from './components/Tooltip';
 import Chat from './components/Chat';
-import { loadPdf, renamePdf, getPdfList as loadPdfList, prefetchPdf, saveOcrMarkdown, saveOcrMarkdownSummary, getOcrMarkdown, getOcrMarkdownIndexSnapshot, saveOcrMarkdownIndex, saveTranslatedMarkdown, getTranslatedMarkdown, getTranslatedMarkdownIndexSnapshot, saveTranslatedMarkdownIndex, migrateMarkdownIndexesToCid, getExplanationsIndex, ocrCheckpointKey, translationCheckpointKey, saveJobCheckpointUnit, loadJobCheckpointUnits, clearJobCheckpoint, computeTextSig, getPdfFileCid } from './services/storage';
+import { loadPdf, savePdf, renamePdf, getPdfList as loadPdfList, prefetchPdf, saveOcrMarkdown, saveOcrMarkdownSummary, getOcrMarkdown, getOcrMarkdownIndexSnapshot, saveOcrMarkdownIndex, saveTranslatedMarkdown, getTranslatedMarkdown, getTranslatedMarkdownIndexSnapshot, saveTranslatedMarkdownIndex, migrateMarkdownIndexesToCid, getExplanationsIndex, ocrCheckpointKey, translationCheckpointKey, saveJobCheckpointUnit, loadJobCheckpointUnits, clearJobCheckpoint, computeTextSig, getPdfFileCid } from './services/storage';
 import { scheduleDriveExport } from './services/driveExport';
 import { extractText, renderPdfPagesToImages, getPdfPageCount } from './services/pdf';
 import { explainText, translateText, translateMarkdown, getAiSettings, saveAiSettings, ocrImagesToMarkdown, summarizeOcrMarkdown, splitMarkdownForTranslation } from './services/ai';
@@ -89,8 +89,10 @@ export function App() {
   const [currentPdfName, setCurrentPdfName] = useState(null);
   const [pdfData, setPdfData] = useState(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+  const [isOpeningPdf, setIsOpeningPdf] = useState(false);
+  const emptyPdfInputRef = useRef(null);
   const [pdfContent, setPdfContent] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia?.('(max-width: 600px)')?.matches);
   const [chatOpen, setChatOpen] = useState(false);
 
   const [sidebarWidth, setSidebarWidth] = useState(320);
@@ -904,6 +906,38 @@ export function App() {
     }
   };
 
+  const importPdfs = async (files, folder) => {
+    for (const file of files) {
+      await savePdf(file.name, new Uint8Array(await file.arrayBuffer()), folder);
+    }
+    setPdfs(await loadPdfList());
+    await handleSelectPdf(files[0].name);
+  };
+
+  const openFromEmptyState = async (file) => {
+    setIsOpeningPdf(true);
+    try {
+      if (!file) {
+        const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
+        if (!response.ok) throw new Error('Could not load sample PDF');
+        const blob = await response.blob();
+        const library = await loadPdfList();
+        let name = 'Sample.pdf';
+        for (let copy = 2; library.some(pdf => pdf.name === name); copy += 1) {
+          name = `Sample (${copy}).pdf`;
+        }
+        file = new File([blob], name, { type: 'application/pdf' });
+      }
+      setDocumentViewMode('pdf');
+      await importPdfs([file]);
+    } catch (error) {
+      console.error('PDF import failed:', error);
+      setPdfLoadFailed(true);
+    } finally {
+      setIsOpeningPdf(false);
+    }
+  };
+
   useEffect(() => {
     if (!chatOpen || !pdfData || !currentPdfName || pdfContent) return;
 
@@ -1234,6 +1268,7 @@ export function App() {
     >
       <Sidebar
         onSelectPdf={handleSelectPdf}
+        onImportPdfs={importPdfs}
         currentPdfName={currentPdfName}
         onOpenSync={() => setIsSyncOpen(true)}
         isSyncActive={syncStatus === 'connected' || syncStatus === 'connecting'}
@@ -1345,10 +1380,31 @@ export function App() {
         <div className="viewer-and-chat">
           <div className={`document-viewer-wrapper mode-${documentViewMode}`} style={{ flex: 1, position: 'relative', display: 'flex', minWidth: 0 }}>
             <div className={`pdf-mask ${isPdfMasking ? 'active' : ''}`}></div>
-            {pdfLoadFailed && (
-              <div className="pdf-viewer-container empty-state" role="alert">{messages.pdfLoadError}</div>
+            {!pdfData && (
+              <div className="pdf-viewer-container empty-state pdf-start">
+                {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
+                <div className="pdf-start-actions">
+                  <input
+                    ref={emptyPdfInputRef}
+                    type="file"
+                    accept="application/pdf"
+                    hidden
+                    onChange={event => {
+                      const file = event.currentTarget.files[0];
+                      event.currentTarget.value = '';
+                      if (file) openFromEmptyState(file);
+                    }}
+                  />
+                  <button type="button" className="primary" disabled={isOpeningPdf} onClick={() => emptyPdfInputRef.current.click()}>
+                    {messages.openPdfFile}
+                  </button>
+                  <button type="button" className="secondary-action" disabled={isOpeningPdf} onClick={() => openFromEmptyState()}>
+                    {messages.trySamplePdf}
+                  </button>
+                </div>
+              </div>
             )}
-            {!pdfLoadFailed && (documentViewMode === 'pdf' || documentViewMode === 'split') && (
+            {pdfData && (documentViewMode === 'pdf' || documentViewMode === 'split') && (
               <div className="document-pane pdf-pane">
                 <PdfViewer
                   locale={currentAiSettings.locale}
@@ -1362,7 +1418,7 @@ export function App() {
                 />
               </div>
             )}
-            {!pdfLoadFailed && (documentViewMode === 'markdown' || documentViewMode === 'split') && (
+            {pdfData && (documentViewMode === 'markdown' || documentViewMode === 'split') && (
               <div className="document-pane markdown-pane">
                 <MarkdownViewer
                   locale={currentAiSettings.locale}

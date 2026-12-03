@@ -7,6 +7,7 @@ import { useTheme } from '../hooks/useTheme';
 
 export default function Sidebar({
     onSelectPdf,
+    onImportPdfs,
     currentPdfName,
     onOpenSync,
     isSyncActive,
@@ -64,6 +65,7 @@ export default function Sidebar({
                     <FileBrowser
                         currentPdfName={currentPdfName}
                         onSelectPdf={onSelectPdf}
+                        onImportPdfs={onImportPdfs}
                         pdfs={pdfs}
                         setPdfs={setPdfs}
                         customFolders={customFolders}
