@@ -22,13 +22,13 @@
   /* Text */
   --text: #1a1d23;
   --text-muted: #5b616e;
-  --text-subtle: #8a909c;
+  --text-subtle: #656b78;
   --on-primary: #ffffff;
 
   /* Brand accent (teal) */
-  --primary: #0d9488;
-  --primary-hover: #0b8177;
-  --primary-active: #0a726a;
+  --primary: #0a7068;
+  --primary-hover: #09645d;
+  --primary-active: #085951;
   --primary-soft: rgba(13, 148, 136, 0.1);
   --primary-soft-strong: rgba(13, 148, 136, 0.16);
   --primary-border: rgba(13, 148, 136, 0.35);
@@ -115,7 +115,7 @@
 
   --text: #e8eaed;
   --text-muted: #a2a8b3;
-  --text-subtle: #757b86;
+  --text-subtle: #9298a4;
   --on-primary: #04201d;
 
   --primary: #2dd4bf;
@@ -336,11 +336,9 @@ button:not(:disabled):active {
   justify-content: flex-start;
   gap: 6px;
   transition: var(--transition);
-  opacity: 0.5;
 }
 
 .new-folder-top-btn:hover {
-  opacity: 1;
   color: var(--primary);
   background: var(--surface-2);
 }
@@ -449,7 +447,7 @@ button:not(:disabled):active {
 
 .folder-info .count {
   font-size: 0.7rem;
-  opacity: 0.5;
+  color: var(--text-subtle);
   margin-left: auto;
   margin-right: 8px;
 }
@@ -1153,7 +1151,7 @@ button:not(:disabled):active {
 .secondary-action {
   background: var(--border);
   color: var(--text-main);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--text-subtle);
   font-weight: 700;
   border-radius: 12px;
   cursor: pointer;
@@ -1574,6 +1572,12 @@ button:not(:disabled):active {
   cursor: pointer;
   flex-shrink: 0;
   border: none;
+}
+
+.chat-input-area textarea::placeholder,
+.ob-input::placeholder {
+  color: var(--text-subtle);
+  opacity: 1;
 }
 
 .chat-input-area button:disabled {
@@ -3084,10 +3088,6 @@ button:not(:disabled):active {
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
-.ob-input::placeholder {
-  color: var(--text-subtle);
-}
-
 .ob-input:focus {
   outline: none;
   border-color: var(--primary);
@@ -3103,7 +3103,7 @@ button:not(:disabled):active {
   gap: 6px;
   padding: 8px 18px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--text-subtle);
   background: transparent;
   color: var(--text);
   font-size: 0.88rem;
@@ -3120,7 +3120,6 @@ button:not(:disabled):active {
 
 .ob-btn:hover {
   background: var(--surface-2);
-  border-color: var(--border-strong);
 }
 
 .ob-btn.ob-btn-accent {
