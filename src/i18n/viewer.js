@@ -12,6 +12,11 @@ export const VIEWER_MESSAGES = {
         emptyMarkdown: 'No Markdown to display. Run OCR or open another PDF from the sidebar file browser.',
         generatingMarkdown: 'Generating OCR Markdown…',
         runOcr: 'Run OCR',
+        copy: 'Copy',
+        sourceStale: 'PDF updated',
+        sourceUnknown: 'No comparison data',
+        sourceStaleDetail: 'The source PDF differs from the current PDF. Run OCR again and regenerate the translation if needed.',
+        sourceUnknownDetail: 'The source PDF information was not saved, so it cannot be compared with the current PDF.',
     },
     ja: {
         pdfLoadError: 'PDFを開けませんでした。有効なPDFか確認するか、別のファイルを開いてください。',
@@ -26,6 +31,11 @@ export const VIEWER_MESSAGES = {
         emptyMarkdown: '表示できるMarkdownがありません。OCRを実行するか、サイドバーのファイルブラウザーから別のPDFを開いてください。',
         generatingMarkdown: 'OCRでMarkdownを生成しています…',
         runOcr: 'OCRを実行',
+        copy: 'コピー',
+        sourceStale: 'PDF更新あり',
+        sourceUnknown: '比較情報なし',
+        sourceStaleDetail: '元PDFと現在のPDFが異なります。OCRを再実行し、必要に応じて翻訳を再生成してください。',
+        sourceUnknownDetail: '元PDFの情報が保存されていないため、現在のPDFと比較できません。',
     },
     'zh-CN': {
         pdfLoadError: '无法打开此 PDF。请确认文件是有效的 PDF，或打开其他文件。',
@@ -40,6 +50,11 @@ export const VIEWER_MESSAGES = {
         emptyMarkdown: '没有可显示的 Markdown。请运行 OCR，或从侧边栏的文件浏览器打开另一个 PDF。',
         generatingMarkdown: '正在通过 OCR 生成 Markdown…',
         runOcr: '运行 OCR',
+        copy: '复制',
+        sourceStale: 'PDF 已更新',
+        sourceUnknown: '无对比信息',
+        sourceStaleDetail: '源 PDF 与当前 PDF 不同。请重新运行 OCR，并在需要时重新生成翻译。',
+        sourceUnknownDetail: '未保存源 PDF 的信息，无法与当前 PDF 比较。',
     },
     'zh-TW': {
         pdfLoadError: '無法開啟此 PDF。請確認檔案是有效的 PDF，或開啟其他檔案。',
@@ -54,6 +69,11 @@ export const VIEWER_MESSAGES = {
         emptyMarkdown: '沒有可顯示的 Markdown。請執行 OCR，或從側邊欄的檔案瀏覽器開啟另一個 PDF。',
         generatingMarkdown: '正在透過 OCR 產生 Markdown…',
         runOcr: '執行 OCR',
+        copy: '複製',
+        sourceStale: 'PDF 已更新',
+        sourceUnknown: '無比對資訊',
+        sourceStaleDetail: '來源 PDF 與目前的 PDF 不同。請重新執行 OCR，並視需要重新產生翻譯。',
+        sourceUnknownDetail: '未儲存來源 PDF 的資訊，無法與目前的 PDF 比對。',
     },
 };
 

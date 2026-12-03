@@ -1,51 +1,16 @@
 import { useState, useRef, useEffect } from 'preact/hooks';
-import { Send, Trash2, User, Bot, Loader2, Copy, Check } from 'lucide-preact';
+import { Send, Trash2, Bot, Loader2, Copy } from 'lucide-preact';
 import { chatAi } from '../services/ai';
 import { renderMarkdown } from '../utils/markdown';
 import { loadChatMessages, saveChatMessages, clearChatMessages } from '../services/storage';
+import { viewerMessages } from '../i18n/viewer.js';
 import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
 
-const MessageItem = ({ m }) => {
-    const [copied, setCopied] = useState(false);
-
-    const handleCopy = () => {
-        navigator.clipboard.writeText(m.content);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-
-    return (
-        <div className={`chat-message ${m.role}`}>
-            {m.role === 'assistant' && (
-                <div className="msg-icon">
-                    <Bot size={14} />
-                </div>
-            )}
-            <div className="msg-bubble-wrapper">
-                {m.role === 'assistant' && (
-                    <div className="msg-copy-container">
-                        <button
-                            className="msg-copy-btn"
-                            onClick={handleCopy}
-                            title="コピー"
-                        >
-                            {copied ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                        </button>
-                    </div>
-                )}
-                <div
-                    className="msg-bubble markdown-body"
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }}
-                />
-            </div>
-        </div>
-    );
-};
-
-export default function Chat({ lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+export default function Chat({ locale, lastExplainedText, currentPdfName, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+    const { copy } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -196,7 +161,8 @@ export default function Chat({ lastExplainedText, currentPdfName, pdfContent, oc
                                         onClick={() => {
                                             navigator.clipboard.writeText(m.content);
                                         }}
-                                        title="コピー"
+                                        title={copy}
+                                        aria-label={copy}
                                     >
                                         <Copy size={12} />
                                     </button>

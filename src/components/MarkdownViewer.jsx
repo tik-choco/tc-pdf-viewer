@@ -4,14 +4,14 @@ import { renderMarkdown } from '../utils/markdown';
 import { getSourceFreshness } from '../utils/sourceFreshness';
 import { viewerMessages } from '../i18n/viewer.js';
 
-function SourceBadge({ entry, currentPdfCid, label }) {
+function SourceBadge({ entry, currentPdfCid, messages }) {
     const freshness = getSourceFreshness(entry, currentPdfCid);
     if (!freshness) return null;
-    const message = freshness === 'stale'
-        ? `${label}の元PDFと現在のPDFが異なります。OCRを再実行し、必要に応じて翻訳を再生成してください。`
-        : `${label}時のPDF情報が保存されていないため、現在のPDFと比較できません。`;
-    return <span className={`source-freshness ${freshness}`} title={message} aria-label={message}>
-        {freshness === 'stale' ? 'PDF更新あり' : '比較情報なし'}
+    const stale = freshness === 'stale';
+    const label = stale ? messages.sourceStale : messages.sourceUnknown;
+    const detail = stale ? messages.sourceStaleDetail : messages.sourceUnknownDetail;
+    return <span className={`source-freshness ${freshness}`} title={detail}>
+        {label}
     </span>;
 }
 
@@ -187,7 +187,7 @@ export default function MarkdownViewer({
                         {isTranslating ? <RefreshCw size={15} className="spinning" /> : <Languages size={15} />}
                         Translate
                     </button>
-                    <SourceBadge entry={translationSources?.[selectedLanguage]} currentPdfCid={currentPdfCid} label="翻訳" />
+                    <SourceBadge entry={translationSources?.[selectedLanguage]} currentPdfCid={currentPdfCid} messages={messages} />
                     <button
                         className="toolbar-btn"
                         onClick={handleRegenerateTranslation}
@@ -201,7 +201,7 @@ export default function MarkdownViewer({
                         <RefreshCw size={15} className={isRunning ? 'spinning' : ''} />
                         OCR
                     </button>
-                    <SourceBadge entry={ocrSource} currentPdfCid={currentPdfCid} label="OCR" />
+                    <SourceBadge entry={ocrSource} currentPdfCid={currentPdfCid} messages={messages} />
                     <button className="toolbar-btn" onClick={onSave} disabled={!markdown || busy} title="Save">
                         <Save size={15} />
                     </button>
