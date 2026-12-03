@@ -75,7 +75,7 @@ test.each([
     ['zh-TW', '摘要這份文件', '列出重點'],
 ])('%s sends a localized starter question from an empty chat', async (locale, summary, keyPoints) => {
     const currentPdfName = 'fixture.pdf';
-    const props = { isOpen: true, locale, currentPdfName, pdfContent: 'Fixture document text' };
+    const props = { requireAiModel: () => true, isOpen: true, locale, currentPdfName, pdfContent: 'Fixture document text' };
     const starterButtons = hasPdf => [...elements(Chat({ ...props, hasPdf }))]
         .filter(node => node.type === 'button' && node.props.className === 'secondary-action');
 

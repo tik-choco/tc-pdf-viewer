@@ -2,21 +2,40 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { chatAi, ocrImagesToMarkdown, translateMarkdown, translateText } from './services/ai';
+import Sidebar from './components/Sidebar';
+import Chat from './components/Chat';
+import MarkdownViewer from './components/MarkdownViewer';
+import PdfViewer from './components/PdfViewer';
+import Tooltip from './components/Tooltip';
+import { SettingsPanel } from './components/sidebar/SettingsPanel';
 import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
 
 vi.mock('./services/ai', async () => {
     const { getAiSettings, saveAiSettings } = await import('./services/aiSettings.js');
-    return { getAiSettings, saveAiSettings };
+    return {
+        getAiSettings, saveAiSettings,
+        chatAi: vi.fn(), ocrImagesToMarkdown: vi.fn(), translateMarkdown: vi.fn(), translateText: vi.fn(),
+    };
 });
-vi.mock('./components/Sidebar', () => ({ default: () => null }));
+vi.mock('./components/sidebar/FileBrowser', () => ({ FileBrowser: () => null }));
+vi.mock('./components/sidebar/SettingsPanel', () => ({ SettingsPanel: () => null }));
 vi.mock('./components/PdfViewer', () => ({ default: () => null }));
 vi.mock('./components/Onboarding', () => ({ Onboarding: () => null }));
-vi.mock('./services/pdf', () => ({}));
+vi.mock('./services/pdf', () => ({
+    extractText: async () => 'Fixture document text',
+    getPdfPageCount: async () => 1,
+    renderPdfPagesToImages: async () => ['page'],
+}));
 vi.mock('./services/storage', () => ({
     getExplanationsIndex: () => ({}),
     getPdfList: async () => [],
     migrateMarkdownIndexesToCid: async () => {},
-    getOcrMarkdownIndexSnapshot: () => ({}),
+    loadPdf: async () => new Uint8Array([1]),
+    loadChatMessages: async () => [],
+    getOcrMarkdown: async name => name === 'fixture.pdf' ? 'Saved source text' : null,
+    getTranslatedMarkdown: async () => null,
+    getOcrMarkdownIndexSnapshot: () => ({ 'fixture.pdf': { summary: 'Saved summary' } }),
     getTranslatedMarkdownIndexSnapshot: () => ({}),
 }));
 vi.mock('./services/driveExport', () => ({ scheduleDriveExport: () => {} }));
@@ -27,11 +46,24 @@ vi.mock('./services/sharedBus', () => ({
 }));
 vi.mock('./hooks/useAiRooms', () => ({ useAiRooms: () => {} }));
 vi.mock('./hooks/useSync', () => ({ useSync: () => ({}) }));
-vi.mock('./hooks/useTts', () => ({ useTts: () => ({}) }));
+vi.mock('./hooks/useTts', () => ({ useTts: () => ({ stop: () => {} }) }));
 
-// Mount App with real Preact hooks without creating its child DOM.
+// Capture the rendered controls with real hooks and no browser DOM.
+function* elements(node) {
+    if (Array.isArray(node)) {
+        for (const child of node) yield* elements(child);
+    } else if (node?.props) {
+        yield node;
+        yield* elements(node.props.children);
+    }
+}
+
+let app, chat, sidebar;
+
 function AppEffects() {
-    App();
+    app = [...elements(App())];
+    chat = [...elements(Chat(app.find(node => node.type === Chat).props))];
+    sidebar = [...elements(Sidebar(app.find(node => node.type === Sidebar).props))];
     return null;
 }
 
@@ -43,8 +75,13 @@ beforeEach(() => {
         getItem: key => settings.get(key) ?? null,
         setItem: (key, value) => settings.set(key, value),
     });
-    vi.stubGlobal('window', new EventTarget());
-    vi.stubGlobal('document', { documentElement: { lang: '' } });
+    vi.clearAllMocks();
+    vi.stubGlobal('window', Object.assign(new EventTarget(), {
+        matchMedia: () => ({ matches: true }),
+        setTimeout,
+        clearTimeout,
+    }));
+    vi.stubGlobal('document', { documentElement: { lang: '', dataset: {} }, querySelector: () => null });
     container = {};
 });
 
@@ -79,4 +116,63 @@ test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('prefers the saved document language %
     const nextLocale = locale === 'en' ? 'ja' : 'en';
     await act(() => saveAiSettings({ ...getAiSettings(), locale: nextLocale }));
     expect(document.documentElement.lang).toBe(nextLocale);
+});
+
+
+test.each([
+    ['ja', '利用できるAIモデルが設定されていません。AI設定でモデルを選択してください。', 'AI設定'],
+    ['en', 'No usable AI model is configured. Choose a model in AI settings.', 'AI settings'],
+    ['zh-CN', '尚未配置可用的AI模型。请在AI设置中选择模型。', 'AI设置'],
+    ['zh-TW', '尚未設定可用的AI模型。請在AI設定中選擇模型。', 'AI設定'],
+])('%s guides unconfigured chat, OCR and translation to settings', async (locale, message, settingsLabel) => {
+    saveAiSettings({ locale });
+    await act(() => render(<AppEffects />, container));
+    expect(app[0].props.className).toContain('sidebar-pg-closed');
+    expect(sidebar.some(node => node.type === SettingsPanel)).toBe(false);
+    await act(() => app.find(node => node.type === Sidebar).props.onSelectPdf('fixture.pdf'));
+
+    const button = title => app.find(node => node.type === 'button' && node.props.title === title);
+    await act(() => button('AI Chat').props.onClick());
+    await act(() => button('Markdown view').props.onClick());
+
+    const expectSettingsAction = async request => {
+        await act(request);
+        const notice = app.find(node => node.props.className === 'ai-setup-notice');
+        expect(notice).toBeDefined();
+        const controls = [...elements(notice)];
+        expect(controls.find(node => node.props.role === 'status').props.children).toBe(message);
+        const action = controls.find(node => node.type === 'button');
+        expect(action.props.children).toBe(settingsLabel);
+        await act(() => action.props.onClick());
+        expect(app[0].props.className).toContain('sidebar-pg-open');
+        const panel = sidebar.find(node => node.type === SettingsPanel);
+        expect(panel).toBeDefined();
+        await act(() => panel.props.onClose());
+        expect(sidebar.some(node => node.type === SettingsPanel)).toBe(false);
+        expect(app.some(node => node.props.className === 'ai-setup-notice')).toBe(false);
+    };
+
+    await expectSettingsAction(() => chat.find(node => node.props.className === 'secondary-action').props.onClick());
+    await act(() => chat.find(node => node.type === 'textarea').props.onInput({ target: { value: 'A question' } }));
+    await expectSettingsAction(() => chat.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }));
+    expect(chat.find(node => node.type === 'textarea').props.value).toBe('A question');
+
+    const markdown = () => app.find(node => node.type === MarkdownViewer);
+    await expectSettingsAction(() => markdown().props.onRunOcr());
+    expect(markdown().props.markdown).toBe('Saved source text');
+    expect(markdown().props.isRunning).toBe(false);
+    await expectSettingsAction(() => markdown().props.onTranslate('English'));
+    expect(markdown().props.isTranslating).toBe(false);
+
+    await act(() => button('PDF view').props.onClick());
+    await act(() => app.find(node => node.type === PdfViewer).props.onHoverText('selected text', { x: 0, y: 0 }));
+    await expectSettingsAction(() => app.find(node => node.type === Tooltip).props.onRequestTranslation('English'));
+
+    await act(() => app.find(node => node.type === Sidebar).props.onSelectPdf('without-ocr.pdf'));
+    await expectSettingsAction(() => button('Markdown view').props.onClick());
+    expect(markdown().props.isRunning).toBe(false);
+
+    for (const service of [chatAi, ocrImagesToMarkdown, translateMarkdown, translateText]) {
+        expect(service).not.toHaveBeenCalled();
+    }
 });

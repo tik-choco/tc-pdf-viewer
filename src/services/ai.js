@@ -1,9 +1,9 @@
 import { MESSAGES_JA, MistaiError, formatMistaiError, streamChatCompletion } from '@tik-choco/mistai';
-import { isNetworkProviderBaseUrl, resolveModel, roomIdFromBaseUrl } from '@tik-choco/mistai/llm-config';
+import { isNetworkProviderBaseUrl, roomIdFromBaseUrl } from '@tik-choco/mistai/llm-config';
 import { getExplanation, saveExplanation } from './storage';
 import { rooms } from './mistllm';
 import { aiMessages } from '../i18n/ai.js';
-import { getAiSettings, getSharedLlmConfig } from './aiSettings';
+import { getAiSettings, resolveAiModel } from './aiSettings';
 export { getAiSettings, saveAiSettings } from './aiSettings';
 
 const explanationCache = new Map();
@@ -366,7 +366,7 @@ const DEFAULT_TIMEOUT_MS = 30000;
 
 export async function chatAi(messages, task = 'chat', options = {}) {
     const settings = getAiSettings();
-    const resolved = resolveModel(getSharedLlmConfig(), settings.tasks[task]?.ref);
+    const resolved = resolveAiModel(task, settings);
     if (!resolved) throw new Error(aiMessages(settings.locale).noModel);
     if (options.signal?.aborted) {
         const error = new Error('Request cancelled.');

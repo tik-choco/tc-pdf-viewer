@@ -9,7 +9,7 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
 
-export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
     const { copy, sendMessage, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
@@ -68,7 +68,7 @@ export default function Chat({ isOpen, locale, lastExplainedText, currentPdfName
     }, [messages, isLoading]);
 
     const handleSend = async (prompt) => {
-        if (!prompt.trim() || loadingRef.current) return;
+        if (!prompt.trim() || loadingRef.current || !requireAiModel('chat')) return;
         chatRevisionRef.current += 1;
         loadingRef.current = true;
 

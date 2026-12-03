@@ -1,7 +1,7 @@
 import {
     createProvider, createRoomProvider, emptyLlmConfig, isModelRef,
     loadLlmConfig, migrateSharedLlmConfig, normalizeBaseUrl, patchProvider,
-    presetIdToRef, providerKind, saveLlmConfig,
+    presetIdToRef, providerKind, resolveModel, saveLlmConfig,
 } from '@tik-choco/mistai/llm-config';
 
 export const AI_TASKS = ['explain', 'translate', 'chat', 'ocr'];
@@ -120,6 +120,10 @@ export function getAiSettings() {
         localStorage.removeItem('ai_settings');
     }
     return next;
+}
+
+export function resolveAiModel(task, settings = getAiSettings()) {
+    return resolveModel(getSharedLlmConfig(), settings.tasks[task]?.ref);
 }
 
 export function saveAiSettings(settings) {

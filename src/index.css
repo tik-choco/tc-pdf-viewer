@@ -862,6 +862,14 @@ button:not(:disabled):active {
   min-width: 0;
 }
 
+.ai-setup-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
 .viewer-and-chat {
   flex: 1;
   display: flex;

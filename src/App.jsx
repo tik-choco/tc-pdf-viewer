@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
+import { aiMessages } from './i18n/ai.js';
 import { viewerMessages } from './i18n/viewer.js';
 import { formatJobMessage, getAiJobTitle, getAiJobStatusText } from './i18n/aiJobs.js';
 import Sidebar from './components/Sidebar';
@@ -10,7 +11,7 @@ import { loadPdf, savePdf, renamePdf, getPdfList as loadPdfList, prefetchPdf, sa
 import { scheduleDriveExport } from './services/driveExport';
 import { extractText, renderPdfPagesToImages, getPdfPageCount } from './services/pdf';
 import { explainText, translateText, translateMarkdown, getAiSettings, saveAiSettings, ocrImagesToMarkdown, summarizeOcrMarkdown, splitMarkdownForTranslation } from './services/ai';
-import { subscribeAiSettings } from './services/aiSettings.js';
+import { resolveAiModel, subscribeAiSettings } from './services/aiSettings.js';
 import { PanelLeftClose, PanelLeftOpen, MessageCircle, RefreshCw, FileText, X } from 'lucide-preact';
 import { useSync } from './hooks/useSync';
 import { useAiRooms } from './hooks/useAiRooms';
@@ -94,6 +95,20 @@ export function App() {
   const [pdfContent, setPdfContent] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia?.('(max-width: 600px)')?.matches);
   const [chatOpen, setChatOpen] = useState(false);
+  const [aiSettingsRequest, setAiSettingsRequest] = useState(0);
+  const [showAiSetupNotice, setShowAiSetupNotice] = useState(false);
+
+  const requireAiModel = task => {
+    const configured = Boolean(resolveAiModel(task));
+    setShowAiSetupNotice(!configured);
+    return configured;
+  };
+
+  const openAiSettings = () => {
+    setShowAiSetupNotice(false);
+    setSidebarOpen(true);
+    setAiSettingsRequest(request => request + 1);
+  };
 
   const [sidebarWidth, setSidebarWidth] = useState(320);
   const [chatWidth, setChatWidth] = useState(350);
@@ -248,6 +263,7 @@ export function App() {
     document.documentElement.lang = currentAiSettings.locale;
   }, [currentAiSettings.locale]);
   const messages = viewerMessages(currentAiSettings.locale);
+  const aiCopy = aiMessages(currentAiSettings.locale);
 
   const syncState = useMemo(() => ({
     files: pdfs,
@@ -1108,7 +1124,7 @@ export function App() {
   };
 
   const handleRequestTranslation = async (lang) => {
-    if (!lastHoverText) return;
+    if (!lastHoverText || !requireAiModel('translate')) return;
     cancelTooltipStream();
     const generation = streamGenerationRef.current;
     setTooltipText('loading');
@@ -1145,7 +1161,7 @@ export function App() {
   };
 
   const runOcrToMarkdown = async () => {
-    if (!pdfData || !currentPdfName) return;
+    if (!pdfData || !currentPdfName || !requireAiModel('ocr')) return;
 
     ocrEditedRef.current = false;
     ocrEditRevisionRef.current += 1;
@@ -1188,21 +1204,22 @@ export function App() {
   const handleTranslateMarkdown = async (targetLanguage, { force = false } = {}) => {
     if (!currentPdfName || !ocrMarkdown) return;
 
-    setMarkdownTranslateError('');
-    setMarkdownTranslateStatus(`Queued translation to ${targetLanguage}`);
-    setLastLang(targetLanguage);
-    localStorage.setItem('mist_last_lang', targetLanguage);
-
     try {
       if (!force) {
         const savedTranslation = await getTranslatedMarkdown(currentPdfName, targetLanguage);
         if (savedTranslation) {
+          handleSwitchLanguage(targetLanguage);
+          setMarkdownTranslateError('');
           setTranslatedMarkdown(savedTranslation);
           setMarkdownTranslateStatus(`Loaded ${targetLanguage} translation`);
           return;
         }
       }
 
+      if (!requireAiModel('translate')) return;
+      handleSwitchLanguage(targetLanguage);
+      setMarkdownTranslateError('');
+      setMarkdownTranslateStatus(`Queued translation to ${targetLanguage}`);
       setTranslatedMarkdown('');
       enqueueAiJob({
         type: 'translation',
@@ -1281,6 +1298,7 @@ export function App() {
         }}
       />
       <Sidebar
+        aiSettingsRequest={aiSettingsRequest}
         locale={currentAiSettings.locale}
         onOpenPdf={handleOpenPdf}
         onTrySamplePdf={handleTrySamplePdf}
@@ -1395,6 +1413,13 @@ export function App() {
           </button>
         </header>
 
+        {showAiSetupNotice && (
+          <div className="ai-setup-notice">
+            <span role="status">{aiCopy.noModel}</span>
+            <button type="button" className="secondary-action" onClick={openAiSettings}>{aiCopy.settingsTitle}</button>
+          </div>
+        )}
+
         <div className="viewer-and-chat">
           <div className={`document-viewer-wrapper mode-${documentViewMode}`} style={{ flex: 1, position: 'relative', display: 'flex', minWidth: 0 }}>
             <div className={`pdf-mask ${isPdfMasking ? 'active' : ''}`}></div>
@@ -1465,6 +1490,7 @@ export function App() {
           )}
 
           <Chat
+            requireAiModel={requireAiModel}
             isOpen={chatOpen}
             locale={currentAiSettings.locale}
             lastExplainedText={lastHoverText}

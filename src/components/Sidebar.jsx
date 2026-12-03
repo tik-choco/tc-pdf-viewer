@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { consumeVaultLink } from '@tik-choco/mistvault';
 import { List, RefreshCw, Settings, Sun, Moon } from 'lucide-preact';
 import { FileBrowser } from './sidebar/FileBrowser';
@@ -6,6 +6,7 @@ import { SettingsPanel } from './sidebar/SettingsPanel';
 import { useTheme } from '../hooks/useTheme';
 
 export default function Sidebar({
+    aiSettingsRequest,
     locale,
     onOpenPdf,
     onTrySamplePdf,
@@ -25,6 +26,9 @@ export default function Sidebar({
         try { return consumeVaultLink(); } catch { return null; }
     });
     const [view, setView] = useState(() => pendingVaultCode ? 'settings' : 'files');
+    useEffect(() => {
+        if (aiSettingsRequest) setView('settings');
+    }, [aiSettingsRequest]);
     const { theme, toggleTheme } = useTheme();
     const isDark = theme === 'dark';
 
