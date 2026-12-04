@@ -10,6 +10,8 @@ import PdfViewer from './components/PdfViewer';
 import Tooltip from './components/Tooltip';
 import { SettingsPanel } from './components/sidebar/SettingsPanel';
 import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
+import { savePdf } from './services/storage';
+import { viewerMessages } from './i18n/viewer';
 
 vi.mock('./services/ai', async () => {
     const { getAiSettings, saveAiSettings } = await import('./services/aiSettings.js');
@@ -30,6 +32,7 @@ vi.mock('./services/pdf', () => ({
 vi.mock('./services/storage', () => ({
     getExplanationsIndex: () => ({}),
     getPdfList: async () => [],
+    savePdf: vi.fn(),
     migrateMarkdownIndexesToCid: async () => {},
     loadPdf: async () => new Uint8Array([1]),
     loadChatMessages: async () => [],
@@ -91,6 +94,34 @@ afterEach(async () => {
     } finally {
         vi.unstubAllGlobals();
     }
+});
+
+test('opens a PDF dropped on the empty viewer and rejects other file types', async () => {
+    saveAiSettings({ locale: 'ja' });
+    await act(() => render(<AppEffects />, container));
+    const viewer = () => app.find(node => node.props.className?.includes('pdf-start') && node.props.onDrop);
+    const dragEvent = (type, files) => Object.assign(new Event(type, { cancelable: true }), {
+        dataTransfer: { types: ['Files'], files },
+    });
+
+    const textFile = new File(['text'], 'fake.pdf', { type: 'text/plain' });
+    const dragOver = dragEvent('dragover', []);
+    await act(() => viewer().props.onDragOver(dragOver));
+    expect(dragOver.defaultPrevented).toBe(true);
+    expect(viewer().props.className).toContain('drag-active');
+
+    const invalidDrop = dragEvent('drop', [textFile]);
+    await act(() => viewer().props.onDrop(invalidDrop));
+    expect(invalidDrop.defaultPrevented).toBe(true);
+    expect(viewer().props.className).not.toContain('drag-active');
+    expect(savePdf).not.toHaveBeenCalled();
+    expect([...elements(viewer())].find(node => node.props.role === 'alert').props.children)
+        .toBe(viewerMessages('ja').invalidPdfDrop);
+
+    const pdf = new File([new Uint8Array([1])], 'fixture.pdf', { type: 'application/pdf' });
+    await act(() => viewer().props.onDrop(dragEvent('drop', [pdf])));
+    expect(savePdf).toHaveBeenCalledWith(pdf.name, new Uint8Array([1]), undefined);
+    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe(pdf.name);
 });
 
 test.each([

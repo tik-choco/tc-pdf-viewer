@@ -942,6 +942,16 @@ button:not(:disabled):active {
   padding: 16px;
 }
 
+.pdf-start.drag-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+.pdf-drop-hint {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+
 .pdf-start-actions {
   display: flex;
   justify-content: center;

@@ -91,6 +91,8 @@ export function App() {
   const [pdfData, setPdfData] = useState(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const [isOpeningPdf, setIsOpeningPdf] = useState(false);
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [invalidPdfDrop, setInvalidPdfDrop] = useState(false);
   const emptyPdfInputRef = useRef(null);
   const [pdfContent, setPdfContent] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia?.('(max-width: 600px)')?.matches);
@@ -934,6 +936,7 @@ export function App() {
   const handleTrySamplePdf = () => openFromEmptyState();
 
   const openFromEmptyState = async (file) => {
+    setInvalidPdfDrop(false);
     setIsOpeningPdf(true);
     try {
       if (!file) {
@@ -955,6 +958,18 @@ export function App() {
     } finally {
       setIsOpeningPdf(false);
     }
+  };
+
+  const handleEmptyViewerDrop = (event) => {
+    event.preventDefault();
+    setIsDraggingPdf(false);
+    const file = event.dataTransfer.files[0];
+    if (!file || isOpeningPdf) return;
+    if (file.type !== 'application/pdf') {
+      setInvalidPdfDrop(true);
+      return;
+    }
+    return openFromEmptyState(file);
   };
 
   useEffect(() => {
@@ -1424,8 +1439,20 @@ export function App() {
           <div className={`document-viewer-wrapper mode-${documentViewMode}`} style={{ flex: 1, position: 'relative', display: 'flex', minWidth: 0 }}>
             <div className={`pdf-mask ${isPdfMasking ? 'active' : ''}`}></div>
             {!pdfData && (
-              <div className="pdf-viewer-container empty-state pdf-start">
+              <div
+                className={`pdf-viewer-container empty-state pdf-start${isDraggingPdf ? ' drag-active' : ''}`}
+                onDragOver={event => {
+                  if (!event.dataTransfer.types.includes('Files')) return;
+                  event.preventDefault();
+                  if (!isOpeningPdf) setIsDraggingPdf(true);
+                }}
+                onDragLeave={event => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setIsDraggingPdf(false);
+                }}
+                onDrop={handleEmptyViewerDrop}
+              >
                 {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
+                {invalidPdfDrop && <p role="alert">{messages.invalidPdfDrop}</p>}
                 <div className="pdf-start-actions">
                   <button type="button" className="primary" disabled={isOpeningPdf} onClick={handleOpenPdf}>
                     {messages.openPdfFile}
@@ -1434,6 +1461,7 @@ export function App() {
                     {messages.trySamplePdf}
                   </button>
                 </div>
+                <p className="pdf-drop-hint">{messages.dropPdfHint}</p>
               </div>
             )}
             {pdfData && (documentViewMode === 'pdf' || documentViewMode === 'split') && (
