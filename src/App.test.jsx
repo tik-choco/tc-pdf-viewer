@@ -2,6 +2,8 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { Onboarding } from './components/Onboarding';
+import { isOnboardingDone } from './services/onboarding';
 import { chatAi, ocrImagesToMarkdown, translateMarkdown, translateText } from './services/ai';
 import Sidebar from './components/Sidebar';
 import Chat from './components/Chat';
@@ -23,7 +25,6 @@ vi.mock('./services/ai', async () => {
 vi.mock('./components/sidebar/FileBrowser', () => ({ FileBrowser: () => null }));
 vi.mock('./components/sidebar/SettingsPanel', () => ({ SettingsPanel: () => null }));
 vi.mock('./components/PdfViewer', () => ({ default: () => null }));
-vi.mock('./components/Onboarding', () => ({ Onboarding: () => null }));
 vi.mock('./services/pdf', () => ({
     extractText: async () => 'Fixture document text',
     getPdfPageCount: async () => 1,
@@ -61,12 +62,19 @@ function* elements(node) {
     }
 }
 
-let app, chat, sidebar;
+let app, chat, sidebar, onboarding;
 
 function AppEffects() {
     app = [...elements(App())];
     chat = [...elements(Chat(app.find(node => node.type === Chat).props))];
     sidebar = [...elements(Sidebar(app.find(node => node.type === Sidebar).props))];
+    const onboardingNode = app.find(node => node.type === Onboarding);
+    onboarding = [];
+    return onboardingNode ? <OnboardingControls {...onboardingNode.props} /> : null;
+}
+
+function OnboardingControls(props) {
+    onboarding = [...elements(Onboarding(props))];
     return null;
 }
 
@@ -94,6 +102,23 @@ afterEach(async () => {
     } finally {
         vi.unstubAllGlobals();
     }
+});
+
+test('opens the sample PDF and completes onboarding from the welcome step', async () => {
+    saveAiSettings({ locale: 'zh-CN' });
+    const loadSample = vi.fn(async () => new Response(new Uint8Array([1])));
+    vi.stubGlobal('fetch', loadSample);
+    await act(() => render(<AppEffects />, container));
+    expect(isOnboardingDone()).toBe(false);
+
+    const sample = onboarding.find(node => node.type === 'button' && node.props.children === viewerMessages('zh-CN').trySamplePdf);
+    await act(() => sample.props.onClick());
+
+    expect(loadSample).toHaveBeenCalledExactlyOnceWith(`${import.meta.env.BASE_URL}sample.pdf`);
+    expect(isOnboardingDone()).toBe(true);
+    expect(onboarding).toEqual([]);
+    expect(savePdf).toHaveBeenCalledWith('Sample.pdf', new Uint8Array([1]), undefined);
+    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample.pdf');
 });
 
 test('opens a PDF dropped on the empty viewer and rejects other file types', async () => {

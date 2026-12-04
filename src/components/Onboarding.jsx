@@ -15,6 +15,7 @@ import {
 } from 'lucide-preact';
 import { SettingsPanel } from './sidebar/SettingsPanel';
 import { aiMessages } from '../i18n/ai.js';
+import { viewerMessages } from '../i18n/viewer.js';
 import { getAiSettings, saveAiSettings } from '../services/aiSettings.js';
 
 const STEP_COUNT = 4;
@@ -24,7 +25,6 @@ const WELCOME = {
         language: '日本語',
         title: 'TC PDF Viewer へようこそ！',
         description: 'PDFを読み込んで、OCRでMarkdown化、翻訳、AIチャットでの質問までできるビューアです。',
-        setup: 'まずはAIの接続設定だけ準備しましょう。あとから設定画面でいつでも変更できます。',
         start: 'はじめる',
         close: '閉じる',
     },
@@ -32,7 +32,6 @@ const WELCOME = {
         language: 'English',
         title: 'Welcome to TC PDF Viewer!',
         description: 'Open PDFs, convert them to Markdown with OCR, translate them, and ask questions about them in chat.',
-        setup: 'Start by setting up your AI connection. You can change it anytime in Settings.',
         start: 'Get started',
         close: 'Close',
     },
@@ -40,7 +39,6 @@ const WELCOME = {
         language: '简体中文',
         title: '欢迎使用 TC PDF Viewer！',
         description: '打开 PDF，使用 OCR 将其转换为 Markdown，翻译内容，还可以在聊天中提问。',
-        setup: '请先设置 AI 连接。之后可以随时在设置中更改。',
         start: '开始',
         close: '关闭',
     },
@@ -48,7 +46,6 @@ const WELCOME = {
         language: '繁體中文',
         title: '歡迎使用 TC PDF Viewer！',
         description: '開啟 PDF，使用 OCR 將其轉換成 Markdown、翻譯內容，還可以在聊天中提問。',
-        setup: '請先設定 AI 連線。之後可隨時在設定中變更。',
         start: '開始',
         close: '關閉',
     },
@@ -121,9 +118,14 @@ function OnboardingDots({ step }) {
     );
 }
 
-export function Onboarding({ onClose, locale }) {
+export function Onboarding({ onClose, onTrySamplePdf, locale }) {
     const [step, setStep] = useState(0);
     const welcome = WELCOME[locale];
+    const messages = viewerMessages(locale);
+    const trySamplePdf = () => {
+        onClose();
+        return onTrySamplePdf();
+    };
     const goNext = () => setStep((s) => Math.min(s + 1, STEP_COUNT - 1));
     const goBack = () => setStep((s) => Math.max(s - 1, 0));
 
@@ -149,7 +151,7 @@ export function Onboarding({ onClose, locale }) {
                             ))}
                         </div>
                         <p>{welcome.description}</p>
-                        <p>{welcome.setup}</p>
+                        <p>{messages.onboardingOptionalSetup}</p>
                     </div>
                 )}
 
@@ -187,6 +189,11 @@ export function Onboarding({ onClose, locale }) {
                             <button type="button" className="ob-btn" onClick={goBack}>
                                 <ArrowLeft size={16} />
                                 戻る
+                            </button>
+                        )}
+                        {step === 0 && (
+                            <button type="button" className="ob-btn" onClick={trySamplePdf}>
+                                {messages.trySamplePdf}
                             </button>
                         )}
                         {step === 0 && (

@@ -1636,7 +1636,13 @@ export function App() {
         </div>
       )}
 
-      {showOnboarding && <Onboarding locale={currentAiSettings.locale} onClose={closeOnboarding} />}
+      {showOnboarding && (
+        <Onboarding
+          locale={currentAiSettings.locale}
+          onClose={closeOnboarding}
+          onTrySamplePdf={handleTrySamplePdf}
+        />
+      )}
     </div>
   );
 }
