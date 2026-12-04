@@ -2,16 +2,21 @@ import { render, toChildArray } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import MarkdownViewer from './MarkdownViewer';
+import { viewerMessages } from '../i18n/viewer';
 
 const modeKey = 'tc-pdf-markdown-mode';
 const scaleKey = 'tc-pdf-markdown-font-scale';
 
-function findControl(node, title) {
-    if (node?.props?.title === title) return node;
+function findNode(node, matches) {
+    if (node?.props && matches(node)) return node;
     for (const child of toChildArray(node?.props?.children)) {
-        const control = findControl(child, title);
+        const control = findNode(child, matches);
         if (control) return control;
     }
+}
+
+function findControl(node, title) {
+    return findNode(node, candidate => candidate.props.title === title);
 }
 
 function mountViewer(preferences) {
@@ -23,12 +28,13 @@ function mountViewer(preferences) {
     const container = {};
     let view;
     // Mount with real hooks and inspect the controls without a browser DOM.
-    function ViewerControls({ modeRequest }) {
-        view = MarkdownViewer({ markdown: 'Fixture OCR', modeRequest });
+    function ViewerControls({ modeRequest, viewerProps }) {
+        view = MarkdownViewer({ markdown: 'Fixture OCR', modeRequest, ...viewerProps });
         return null;
     }
     return {
-        render: modeRequest => act(() => render(<ViewerControls modeRequest={modeRequest} />, container)),
+        render: (modeRequest, viewerProps) => act(() => render(<ViewerControls modeRequest={modeRequest} viewerProps={viewerProps} />, container)),
+        find: matches => findNode(view, matches),
         unmount: () => act(() => render(null, container)),
         control: title => findControl(view, title).props,
         scale: () => toChildArray(findControl(view, 'Reset text size').props.children).join(''),
@@ -86,4 +92,29 @@ test.each([
     expect(toChildArray(select.children).map(option => option.props.value))
         .toEqual(['日本語', 'English', '简体中文', '繁體中文']);
     await act(() => render(null, container));
+});
+
+test.each(['en', 'ja', 'zh-CN'])('%s explains how to create Markdown and updates the pane as OCR runs', async (locale) => {
+    const messages = viewerMessages(locale);
+    const viewer = mountViewer(new Map());
+    const onRunOcr = vi.fn();
+    const props = { locale, hasPdf: true, markdown: '', isRunning: false, onRunOcr };
+    const emptyState = () => viewer.find(node => node.props.className === 'markdown-empty-state');
+    const action = () => findNode(emptyState(), node => node.type === 'button');
+
+    await viewer.render(undefined, props);
+    expect(findNode(emptyState(), node => node.type === 'p').props.children).toBe(messages.emptyMarkdown);
+    expect(toChildArray(action().props.children)).toContain(messages.runOcr);
+    expect(action().props.disabled).toBe(false);
+    await act(() => action().props.onClick());
+    expect(onRunOcr).toHaveBeenCalledTimes(1);
+
+    await viewer.render(undefined, { ...props, isRunning: true });
+    expect(action().props.disabled).toBe(true);
+
+    await viewer.render(undefined, { ...props, markdown: '# Extracted text' });
+    expect(emptyState()).toBeUndefined();
+    const document = viewer.find(node => node.props.className === 'markdown-document markdown-body');
+    expect(document.props.dangerouslySetInnerHTML.__html).toContain('<h1>Extracted text</h1>');
+    await viewer.unmount();
 });

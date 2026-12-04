@@ -126,7 +126,6 @@ export function App() {
   const [ocrMarkdown, setOcrMarkdown] = useState('');
   const [ocrStatus, setOcrStatus] = useState('');
   const [ocrError, setOcrError] = useState('');
-  const [hasSavedOcrMarkdown, setHasSavedOcrMarkdown] = useState(false);
   const [translatedMarkdown, setTranslatedMarkdown] = useState('');
   const [markdownTranslateStatus, setMarkdownTranslateStatus] = useState('');
   const [markdownTranslateError, setMarkdownTranslateError] = useState('');
@@ -231,7 +230,6 @@ export function App() {
         setPdfContent('');
         setOcrMarkdown('');
         setTranslatedMarkdown('');
-        setHasSavedOcrMarkdown(false);
         return;
       }
       const requestId = pdfTextRequestRef.current;
@@ -251,7 +249,6 @@ export function App() {
       getOcrMarkdown(name).catch(() => null).then(ocr => {
         if (!current() || hasPendingOcr()) return;
         setOcrMarkdown(ocr ?? '');
-        setHasSavedOcrMarkdown(ocr !== null);
       });
       getTranslatedMarkdown(name, language).catch(() => null).then(translation => {
         const pending = aiJobsRef.current.some(job => job.pdfName === name && job.type === 'translation' && isPendingAiJob(job));
@@ -371,7 +368,6 @@ export function App() {
       } else if (currentPdfName) {
         const ocrContent = (nextState.ocrMarkdown || {})[currentPdfName]?.content ?? null;
         setOcrMarkdown(ocrContent ?? '');
-        setHasSavedOcrMarkdown(ocrContent !== null);
         if (ocrContent) {
           setOcrStatus('保存済みMarkdown');
           ensureOcrSummaryInBackground(currentPdfName, ocrContent);
@@ -525,7 +521,6 @@ export function App() {
       });
       if (currentPdfNameRef.current === job.pdfName) {
         setOcrMarkdown(joinPageMarkdown());
-        setHasSavedOcrMarkdown(false);
         setOcrStatus(progress);
       }
     }
@@ -587,7 +582,6 @@ export function App() {
       });
       if (currentPdfNameRef.current === job.pdfName) {
         setOcrMarkdown(joinPageMarkdown());
-        setHasSavedOcrMarkdown(false);
         setOcrStatus(progressAfter);
       }
     }
@@ -620,7 +614,6 @@ export function App() {
 
     if (currentPdfNameRef.current === job.pdfName) {
       setOcrMarkdown(finalMarkdown);
-      setHasSavedOcrMarkdown(true);
       setOcrStatus('Saved');
     }
 
@@ -889,7 +882,6 @@ export function App() {
     setOcrMarkdown('');
     setOcrStatus('');
     setOcrError('');
-    setHasSavedOcrMarkdown(false);
     setTranslatedMarkdown('');
     setMarkdownTranslateStatus('');
     setMarkdownTranslateError('');
@@ -909,7 +901,6 @@ export function App() {
         if (savedMarkdown) {
           setOcrMarkdown(savedMarkdown);
           setOcrStatus('菫晏ｭ俶ｸ医∩Markdown');
-          setHasSavedOcrMarkdown(true);
           ensureOcrSummaryInBackground(name, savedMarkdown);
         }
 
@@ -1164,17 +1155,6 @@ export function App() {
     localStorage.setItem('mist_last_lang', lang);
   };
 
-  const handleOcrToMarkdown = async () => {
-    if (!pdfData || !currentPdfName) return;
-    setDocumentViewMode('markdown');
-
-    if (hasSavedOcrMarkdown && ocrMarkdown) {
-      return;
-    }
-
-    await runOcrToMarkdown();
-  };
-
   const runOcrToMarkdown = async () => {
     if (!pdfData || !currentPdfName || !requireAiModel('ocr')) return;
 
@@ -1183,7 +1163,6 @@ export function App() {
     setDocumentViewMode(prev => prev === 'pdf' ? 'markdown' : prev);
     setOcrMarkdown('');
     setOcrError('');
-    setHasSavedOcrMarkdown(false);
     setOcrStatus('Queued');
     enqueueAiJob({
       type: 'ocr',
@@ -1200,7 +1179,6 @@ export function App() {
       await saveOcrMarkdown(currentPdfName, ocrMarkdown);
       if (editRevision === ocrEditRevisionRef.current) ocrEditedRef.current = false;
       setOcrMarkdownIndex(getOcrMarkdownIndexSnapshot());
-      setHasSavedOcrMarkdown(true);
       window.dispatchEvent(new CustomEvent('sync-data-updated'));
       setOcrStatus('Generating summary...');
       try {
@@ -1384,13 +1362,7 @@ export function App() {
             </button>
             <button
               className={documentViewMode === 'markdown' ? 'active' : ''}
-              onClick={() => {
-                if (!ocrMarkdown && !isCurrentOcrBusy) {
-                  handleOcrToMarkdown();
-                } else {
-                  setDocumentViewMode('markdown');
-                }
-              }}
+              onClick={() => setDocumentViewMode('markdown')}
               disabled={!pdfData}
               title="Markdown view"
             >
@@ -1399,12 +1371,7 @@ export function App() {
             </button>
             <button
               className={documentViewMode === 'split' ? 'active' : ''}
-              onClick={() => {
-                setDocumentViewMode('split');
-                if (!ocrMarkdown && !isCurrentOcrBusy) {
-                  runOcrToMarkdown();
-                }
-              }}
+              onClick={() => setDocumentViewMode('split')}
               disabled={!pdfData}
               title={messages.splitViewTitle}
             >

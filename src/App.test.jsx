@@ -254,8 +254,13 @@ test.each([
     await expectSettingsAction(() => app.find(node => node.type === Tooltip).props.onRequestTranslation('English'));
 
     await act(() => app.find(node => node.type === Sidebar).props.onSelectPdf('without-ocr.pdf'));
-    await expectSettingsAction(() => button('Markdown view').props.onClick());
-    expect(markdown().props.isRunning).toBe(false);
+    for (const title of ['Markdown view', viewerMessages(locale).splitViewTitle]) {
+        await act(() => button(title).props.onClick());
+        expect(markdown().props.markdown).toBe('');
+        expect(markdown().props.isRunning).toBe(false);
+        expect(app.some(node => node.props.className === 'ai-setup-notice')).toBe(false);
+    }
+    await expectSettingsAction(() => markdown().props.onRunOcr());
 
     for (const service of [chatAi, ocrImagesToMarkdown, translateMarkdown, translateText]) {
         expect(service).not.toHaveBeenCalled();
