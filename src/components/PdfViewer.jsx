@@ -155,6 +155,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
     const [fileUrl, setFileUrl] = useState(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
+    const [pageCount, setPageCount] = useState(0);
     const [pageWidth, setPageWidth] = useState(null);
     const [scale, setScale] = useState(1);
     const [fitWidth, setFitWidth] = useState(true);
@@ -179,6 +180,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
     }, [pdfData]);
 
     const handleDocumentLoadSuccess = useCallback((pdf) => {
+        setPageCount(pdf.numPages);
         try {
             const savedPage = Number(localStorage.getItem(storageKey));
             setResumePage(Number.isInteger(savedPage) && savedPage > 1 && savedPage <= pdf.numPages
@@ -196,6 +198,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
 
     const handleDocumentLoadError = useCallback((err) => {
         console.error('PDF load failed:', err);
+        setPageCount(0);
         setLoadFailed(true);
     }, []);
 
@@ -246,17 +249,22 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
             - container.clientTop;
     }, []);
 
-    const handleResume = useCallback(() => {
+    const goToPage = useCallback((pageNumber) => {
         const container = scrollContainerRef.current;
-        const page = container?.querySelector(`[data-page-number="${resumePage}"]`);
-        if (!page) return;
+        const page = container?.querySelector(`[data-page-number="${pageNumber}"]`);
+        if (!page) return false;
         const canvas = page.querySelector('canvas');
-        pendingResume.current = !canvas || canvas.style.visibility === 'hidden' ? resumePage : null;
+        pendingResume.current = !canvas || canvas.style.visibility === 'hidden' ? pageNumber : null;
         scrollToPage(page);
         keyboardScrollTop.current = container.scrollTop;
-        saveViewedPage(resumePage);
+        saveViewedPage(pageNumber);
+        return true;
+    }, [scrollToPage, saveViewedPage]);
+
+    const handleResume = useCallback(() => {
+        if (!goToPage(resumePage)) return;
         setResumePage(null);
-    }, [resumePage, scrollToPage, saveViewedPage]);
+    }, [goToPage, resumePage]);
 
     useLayoutEffect(() => {
         if (resumeLastPage && resumePage) handleResume();
@@ -303,16 +311,18 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
     const movePage = useCallback((offset) => {
         const container = scrollContainerRef.current;
         if (!container?.querySelector('[data-page-number]')) return false;
-        const pageNumber = viewedPage.current + offset;
-        const page = container.querySelector(`[data-page-number="${pageNumber}"]`);
-        if (page) {
-            pendingResume.current = null;
-            scrollToPage(page);
-            keyboardScrollTop.current = container.scrollTop;
-            saveViewedPage(pageNumber);
-        }
+        goToPage(viewedPage.current + offset);
         return true;
-    }, [scrollToPage, saveViewedPage]);
+    }, [goToPage]);
+
+    const handlePageInputKeyDown = (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        const input = event.currentTarget;
+        if (!Number.isInteger(input.valueAsNumber)) return;
+        const pageNumber = Math.max(1, Math.min(pageCount, input.valueAsNumber));
+        if (goToPage(pageNumber)) input.value = String(pageNumber);
+    };
 
     useEffect(() => {
         if (!fileUrl) return;
@@ -392,6 +402,17 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
                     <button className="toolbar-btn" onClick={() => movePage(1)} title={messages.pdfNextPage} aria-keyshortcuts="PageDown">
                         <ChevronDown size={16} />
                     </button>
+                    {pageCount > 0 && (
+                        <input
+                            className="pdf-page-input"
+                            type="number"
+                            min={1}
+                            max={pageCount}
+                            placeholder={messages.pdfGoToPage}
+                            aria-label={messages.pdfGoToPage}
+                            onKeyDown={handlePageInputKeyDown}
+                        />
+                    )}
                     <button className="toolbar-btn" onClick={handleDownload} title="ダウンロード">
                         <Download size={16} />
                     </button>

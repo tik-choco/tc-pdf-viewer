@@ -1013,7 +1013,17 @@ button:not(:disabled):active {
 .zoom-controls {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: clamp(4px, calc(10vw - 32px), 16px);
+}
+
+.pdf-page-input {
+  width: 7rem;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--header-bg);
+  color: var(--text-main);
 }
 
 .zoom-controls button {

@@ -24,7 +24,7 @@ function findNode(node, matches) {
     return typeof node.type === 'string' ? findNode(node.props.children, matches) : null;
 }
 
-test('restores each PDF’s saved page when continuing after a reload', async () => {
+test('jumps to a page by number and restores each PDF’s saved page after a reload', async () => {
     const container = {};
     const savedPages = new Map();
     const messages = viewerMessages('en');
@@ -67,6 +67,15 @@ test('restores each PDF’s saved page when continuing after a reload', async ()
         await act(() => next.props.onClick());
     }
 
+    async function enterPage(value) {
+        const input = findNode(content, node => node.type === 'input' && node.props.type === 'number');
+        expect(input.props.min).toBe(1);
+        expect(input.props.max).toBe(5);
+        const currentTarget = { value: String(value), valueAsNumber: value };
+        await act(() => input.props.onKeyDown({ key: 'Enter', currentTarget, preventDefault() {} }));
+        return currentTarget.value;
+    }
+
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('document', {});
     vi.stubGlobal('ResizeObserver', class {
@@ -81,7 +90,12 @@ test('restores each PDF’s saved page when continuing after a reload', async ()
         const first = new Uint8Array([1]);
         const second = new Uint8Array([2]);
         await open(first);
-        for (let page = 1; page < 4; page += 1) await nextPage();
+        expect(await enterPage(99)).toBe('5');
+        expect(scroll.scrollTop).toBe(3200);
+        expect(await enterPage(-9)).toBe('1');
+        expect(scroll.scrollTop).toBe(0);
+        expect(await enterPage(4)).toBe('4');
+        expect(scroll.scrollTop).toBe(2400);
         await open(first, true);
         expect(scroll.scrollTop).toBe(2400);
 
@@ -151,16 +165,17 @@ test.each([
     }
 });
 
-test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('shows PDF shortcut hints in %s', async (locale) => {
+test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('localizes the page input and shows PDF shortcut hints in %s', async (locale) => {
     const container = {};
     const pdfData = new Uint8Array([1]);
     const messages = viewerMessages(locale);
     let buttons;
+    let content;
 
     // Inspect the viewer's rendered toolbar with real hooks and no browser DOM.
     function ViewerControls() {
         const viewer = PdfViewer({ locale, pdfData });
-        const content = viewer.type(viewer.props);
+        content = viewer.type(viewer.props);
         const toolbar = content.props.children[0];
         buttons = toolbar?.props?.children[1]?.props.children.filter(node => node.type === 'button');
         return null;
@@ -170,6 +185,14 @@ test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('shows PDF shortcut hints in %s', asyn
     vi.stubGlobal('document', {});
     try {
         await act(() => render(<ViewerControls />, container));
+        const document = findNode(content, node => node.type === Document);
+        await act(() => document.props.onLoadSuccess({
+            numPages: 5,
+            getPage: async () => ({ getViewport: () => ({ width: 600 }) }),
+        }));
+        const input = findNode(content, node => node.type === 'input' && node.props.type === 'number');
+        expect(input.props['aria-label']).toBeTruthy();
+        expect(input.props['aria-label']).toBe(messages.pdfGoToPage);
         expect(buttons.filter(button => button.props['aria-keyshortcuts']).map(button => [
             button.props.title,
             button.props['aria-keyshortcuts'],
