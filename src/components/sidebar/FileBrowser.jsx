@@ -308,6 +308,7 @@ export function FileBrowser({
                     <FolderGroup
                         key={folder}
                         folder={folder}
+                        folderLabel={folder === DEFAULT_FOLDER ? messages.defaultFolder : folder}
                         files={pdfs}
                         folderFiles={filesByFolder.get(folder) || []}
                         currentPdfName={currentPdfName}

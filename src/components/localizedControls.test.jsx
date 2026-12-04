@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { useState } from 'preact/hooks';
+import { viewerMessages } from '../i18n/viewer';
 import { chatAi } from '../services/ai';
 import { saveChatMessages } from '../services/storage';
 import Chat from './Chat';
@@ -25,7 +26,7 @@ function* elements(node) {
     if (Array.isArray(node)) {
         for (const child of node) yield* elements(child);
     } else if (node?.props) {
-        if (node.type?.name === 'SourceBadge') {
+        if (node.type?.name === 'SourceBadge' || node.type?.name === 'FolderGroup') {
             yield* elements(node.type(node.props));
         } else if (typeof node.type === 'string') {
             yield node;
@@ -121,4 +122,17 @@ test.each([
         'chat',
         expect.objectContaining({ stream: true }),
     );
+});
+
+test.each(['ja', 'zh-CN', 'zh-TW'])('%s localizes the view-mode labels and default folder', (locale) => {
+    const { splitView, splitViewTitle, aiChat, defaultFolder } = viewerMessages(locale);
+    for (const label of [splitView, splitViewTitle, aiChat]) {
+        expect(label).not.toMatch(/Split|AI Chat/i);
+    }
+
+    const sidebar = [...elements(FileBrowser({ locale, pdfs: [], customFolders: ['Default', 'Custom'] }))];
+    const folderNames = sidebar.filter(node => node.props.className === 'folder-info')
+        .map(folder => [...elements(folder)].find(node => node.type === 'span')?.props.children);
+    expect(folderNames).toEqual([defaultFolder, 'Custom']);
+    expect(folderNames).not.toContain('Default');
 });

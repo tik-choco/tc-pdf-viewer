@@ -1403,9 +1403,9 @@ export function App() {
                 }
               }}
               disabled={!pdfData}
-              title="PDF and Markdown"
+              title={messages.splitViewTitle}
             >
-              Split
+              {messages.splitView}
             </button>
           </div>
 
@@ -1418,10 +1418,10 @@ export function App() {
                 setIsPdfMasking(false);
               }, 600);
             }}
-            title="AI Chat"
+            title={messages.aiChat}
           >
             <MessageCircle size={18} />
-            <span className="chat-toggle-text">AI Chat</span>
+            <span className="chat-toggle-text">{messages.aiChat}</span>
           </button>
         </header>
 

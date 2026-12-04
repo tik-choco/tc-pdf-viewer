@@ -4,6 +4,7 @@ import { DEFAULT_FOLDER, getFileFolder } from './sidebarUtils';
 
 export function FolderGroup({
     folder,
+    folderLabel,
     files,
     folderFiles,
     currentPdfName,
@@ -114,7 +115,7 @@ export function FolderGroup({
                             autoFocus
                         />
                     ) : (
-                        <span>{folder}</span>
+                        <span>{folderLabel}</span>
                     )}
                     <span className="count">{visibleFiles.length}</span>
                 </div>

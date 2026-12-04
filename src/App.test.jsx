@@ -216,7 +216,7 @@ test.each([
     await act(() => app.find(node => node.type === Sidebar).props.onSelectPdf('fixture.pdf'));
 
     const button = title => app.find(node => node.type === 'button' && node.props.title === title);
-    await act(() => button('AI Chat').props.onClick());
+    await act(() => button(viewerMessages(locale).aiChat).props.onClick());
     await act(() => button('Markdown view').props.onClick());
 
     const expectSettingsAction = async request => {
@@ -259,4 +259,16 @@ test.each([
     for (const service of [chatAi, ocrImagesToMarkdown, translateMarkdown, translateText]) {
         expect(service).not.toHaveBeenCalled();
     }
+});
+
+test.each(['ja', 'zh-CN', 'zh-TW'])('%s renders localized view controls', async (locale) => {
+    saveAiSettings({ locale });
+    await act(() => render(<AppEffects />, container));
+
+    const messages = viewerMessages(locale);
+    const switcher = app.find(node => node.props.className === 'document-view-switcher');
+    const split = [...elements(switcher)].find(node => node.type === 'button' && node.props.title === messages.splitViewTitle);
+    const chatLabel = app.find(node => node.props.className === 'chat-toggle-text');
+    expect(split?.props.children).toBe(messages.splitView);
+    expect(chatLabel?.props.children).toBe(messages.aiChat);
 });
