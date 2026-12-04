@@ -151,8 +151,10 @@ export default function PdfViewer(props) {
     return <PdfDocumentViewer key={storageKey} storageKey={storageKey} {...props} />;
 }
 
-function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey }) {
+function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, storageKey }) {
     const [fileUrl, setFileUrl] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [pageWidth, setPageWidth] = useState(null);
     const [scale, setScale] = useState(1);
     const [fitWidth, setFitWidth] = useState(true);
@@ -192,6 +194,17 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
             setPageWidth(viewport.width);
         }).catch(err => console.warn('Could not measure PDF page:', err));
     }, [storageKey]);
+
+    const handleDocumentLoadError = useCallback((err) => {
+        console.error('PDF load failed:', err);
+        setLoadFailed(true);
+    }, []);
+
+    // Remount the Document under a new key so react-pdf loads the file again.
+    const handleRetryLoad = useCallback(() => {
+        setLoadFailed(false);
+        setLoadAttempt(attempt => attempt + 1);
+    }, []);
 
     const saveViewedPage = useCallback((pageNumber) => {
         if (pageNumber === viewedPage.current) return;
@@ -381,12 +394,27 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
             </div>
             <div style={{ height: 'calc(100% - 40px)', width: '100%' }} className="pdf-container-inner">
                 <div className="pdf-pages-scroll" ref={scrollContainerRef} onScroll={handleScroll} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
-                    <Document
-                        key={fileUrl}
+                    {loadFailed ? (
+                        <div className="pdf-load-error" role="alert">
+                            <p>{messages.pdfLoadError}</p>
+                            <div className="pdf-load-error-actions">
+                                <button type="button" className="pdf-retry-button" onClick={handleRetryLoad}>
+                                    {messages.pdfRetry}
+                                </button>
+                                {onOpenPdf && (
+                                    <button type="button" className="pdf-open-another-button" onClick={onOpenPdf}>
+                                        {messages.openAnotherPdf}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    ) : <Document
+                        key={`${fileUrl}#${loadAttempt}`}
                         file={file}
                         error={<p role="alert">{messages.pdfLoadError}</p>}
                         options={documentOptions}
                         onLoadSuccess={handleDocumentLoadSuccess}
+                        onLoadError={handleDocumentLoadError}
                         loading={<div className="pdf-loading">読み込み中...</div>}
                     >
                         {({ pdf }) => pdf.numPages === 0 ? <p>{messages.emptyPdf}</p> : Array.from({ length: pdf.numPages }, (_, index) => {
@@ -402,7 +430,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
                                 />
                             );
                         })}
-                    </Document>
+                    </Document>}
                 </div>
             </div>
         </div>

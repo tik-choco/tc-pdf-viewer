@@ -982,6 +982,28 @@ button:not(:disabled):active {
   cursor: pointer;
 }
 
+.pdf-load-error {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-main);
+}
+
+.pdf-load-error-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pdf-load-error-actions button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--header-bg);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
 .zoom-controls {
   display: flex;
   align-items: center;

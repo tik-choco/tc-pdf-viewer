@@ -1476,6 +1476,7 @@ export function App() {
                   ocrSource={ocrMarkdownIndex[currentPdfName]}
                   translationSources={translatedMarkdownIndex[currentPdfName]}
                   onHoverText={handleHoverText}
+                  onOpenPdf={handleOpenPdf}
                   currentHoverText={tooltipText}
                 />
               </div>

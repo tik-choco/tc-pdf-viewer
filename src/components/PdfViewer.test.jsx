@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, test, vi } from 'vitest';
+import { Document } from 'react-pdf';
 import PdfViewer from './PdfViewer';
 import { viewerMessages } from '../i18n/viewer.js';
 
@@ -9,6 +10,67 @@ vi.mock('react-pdf', () => ({
     Page: () => null,
     pdfjs: { GlobalWorkerOptions: {} },
 }));
+
+function findNode(node, matches) {
+    if (Array.isArray(node)) {
+        for (const child of node) {
+            const found = findNode(child, matches);
+            if (found) return found;
+        }
+        return null;
+    }
+    if (!node?.props) return null;
+    if (matches(node)) return node;
+    return typeof node.type === 'string' ? findNode(node.props.children, matches) : null;
+}
+
+test('offers Retry and Open another PDF when the document fails to load', async () => {
+    const container = {};
+    const pdfData = new Uint8Array([1]);
+    const messages = viewerMessages('en');
+    const onOpenPdf = vi.fn();
+    let content;
+
+    function ViewerContent() {
+        const viewer = PdfViewer({ locale: 'en', pdfData, onOpenPdf });
+        content = viewer.type(viewer.props);
+        return null;
+    }
+
+    const findDocument = () => findNode(content, node => node.type === Document);
+    const findButton = text => findNode(content, node => node.type === 'button' && node.props.children === text);
+
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        await act(() => render(<ViewerContent />, container));
+        const firstDocument = findDocument();
+        expect(firstDocument).toBeTruthy();
+        expect(findButton(messages.pdfRetry)).toBeNull();
+
+        await act(() => firstDocument.props.onLoadError(new Error('broken PDF')));
+        expect(findDocument()).toBeNull();
+        expect(findNode(content, node => node.props.role === 'alert' && node.type === 'div')).toBeTruthy();
+        const retry = findButton(messages.pdfRetry);
+        const openAnother = findButton(messages.openAnotherPdf);
+        expect(retry).toBeTruthy();
+        expect(openAnother).toBeTruthy();
+
+        openAnother.props.onClick();
+        expect(onOpenPdf).toHaveBeenCalledTimes(1);
+
+        await act(() => retry.props.onClick());
+        const retriedDocument = findDocument();
+        expect(retriedDocument).toBeTruthy();
+        expect(retriedDocument.key).not.toBe(firstDocument.key);
+        expect(findButton(messages.pdfRetry)).toBeNull();
+    } finally {
+        await act(() => render(null, container));
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    }
+});
 
 test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('shows PDF shortcut hints in %s', async (locale) => {
     const container = {};
