@@ -324,23 +324,16 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
         if (goToPage(pageNumber)) input.value = String(pageNumber);
     };
 
-    useEffect(() => {
-        if (!fileUrl) return;
-
-        const handleKeyDown = (event) => handlePdfViewerKeyDown(event, {
-            zoomIn: handleZoomIn,
-            zoomOut: handleZoomOut,
-            resetZoom: () => {
-                setFitWidth(false);
-                setScale(1);
-            },
-            fitWidth: handleFitWidth,
-            movePage,
-        });
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [fileUrl, handleZoomIn, handleZoomOut, handleFitWidth, movePage]);
+    const handleKeyDown = (event) => handlePdfViewerKeyDown(event, {
+        zoomIn: handleZoomIn,
+        zoomOut: handleZoomOut,
+        resetZoom: () => {
+            setFitWidth(false);
+            setScale(1);
+        },
+        fitWidth: handleFitWidth,
+        movePage,
+    });
 
     const handleMouseUp = useCallback(() => {
         setTimeout(() => {
@@ -375,7 +368,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
     }
 
     return (
-        <div className="pdf-viewer-container" onMouseUp={handleMouseUp}>
+        <div className="pdf-viewer-container" onMouseUp={handleMouseUp} onKeyDown={handleKeyDown}>
             <div className="viewer-toolbar">
                 <div className="toolbar-left">
                     {resumePage && (
@@ -420,7 +413,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
                 <div className="toolbar-right"></div>
             </div>
             <div style={{ height: 'calc(100% - 40px)', width: '100%' }} className="pdf-container-inner">
-                <div className="pdf-pages-scroll" ref={scrollContainerRef} onScroll={handleScroll} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
+                <div className="pdf-pages-scroll" tabIndex={0} ref={scrollContainerRef} onScroll={handleScroll} style={{ height: '100%', width: '100%', overflow: 'auto' }}>
                     {loadFailed ? (
                         <div className="pdf-load-error" role="alert">
                             <p>{messages.pdfLoadError}</p>

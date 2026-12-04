@@ -24,7 +24,7 @@ function findNode(node, matches) {
     return typeof node.type === 'string' ? findNode(node.props.children, matches) : null;
 }
 
-test('jumps to a page by number and restores each PDF’s saved page after a reload', async () => {
+test('navigates from the PDF pane and restores each PDF’s saved page after a reload', async () => {
     const container = {};
     const savedPages = new Map();
     const messages = viewerMessages('en');
@@ -90,6 +90,18 @@ test('jumps to a page by number and restores each PDF’s saved page after a rel
         const first = new Uint8Array([1]);
         const second = new Uint8Array([2]);
         await open(first);
+        const outsidePageDown = Object.assign(new Event('keydown', { cancelable: true }), { key: 'PageDown' });
+        window.dispatchEvent(outsidePageDown);
+        expect(outsidePageDown.defaultPrevented).toBe(false);
+        expect(scroll.scrollTop).toBe(0);
+
+        const pages = findNode(content, node => node.props.className === 'pdf-pages-scroll');
+        expect(pages.props.tabIndex).toBe(0);
+        const insidePageDown = { key: 'PageDown', preventDefault: vi.fn() };
+        await act(() => content.props.onKeyDown(insidePageDown));
+        expect(insidePageDown.preventDefault).toHaveBeenCalledOnce();
+        expect(scroll.scrollTop).toBe(800);
+
         expect(await enterPage(99)).toBe('5');
         expect(scroll.scrollTop).toBe(3200);
         expect(await enterPage(-9)).toBe('1');

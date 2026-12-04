@@ -917,6 +917,10 @@ button:not(:disabled):active {
   width: 100%;
 }
 
+.pdf-pages-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
 .pdf-mask {
   position: absolute;
   top: 0;
