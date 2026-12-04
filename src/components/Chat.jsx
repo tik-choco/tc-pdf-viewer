@@ -11,8 +11,8 @@ const STICK_THRESHOLD_PX = 32;
 /** How long the "Chat cleared · Undo" bar stays available. */
 const UNDO_CLEAR_MS = 6000;
 
-export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy, sendMessage, chatStop, chatStopped, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints, clearChatHistory, chatCleared, chatUndo } = viewerMessages(locale);
+export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, onOpenPdf, onTrySamplePdf, isOpeningPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+    const { copy, sendMessage, chatStop, chatStopped, chatOpenPdfPrompt, openPdfFile, trySamplePdf, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints, clearChatHistory, chatCleared, chatUndo } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
@@ -175,16 +175,26 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
             />
             <div className="chat-header">
                 <h3> </h3>
-                <button className="clear-chat-btn" onClick={clearChat} title={clearChatHistory} aria-label={clearChatHistory}>
+                {hasPdf && <button className="clear-chat-btn" onClick={clearChat} title={clearChatHistory} aria-label={clearChatHistory}>
                     <Trash2 size={16} />
-                </button>
+                </button>}
             </div>
 
             <div className="chat-messages" tabIndex={0} ref={scrollRef} onScroll={handleScroll}>
-                {messages.length === 0 && (
+                {(!hasPdf || messages.length === 0) && (
                     <div className="chat-welcome">
                         <Bot size={32} />
-                        <p>{chatEmptyPrompt}</p>
+                        <p>{hasPdf ? chatEmptyPrompt : chatOpenPdfPrompt}</p>
+                        {!hasPdf && (
+                            <div className="pdf-start-actions">
+                                <button type="button" className="primary" disabled={isOpeningPdf} onClick={onOpenPdf}>
+                                    {openPdfFile}
+                                </button>
+                                <button type="button" className="secondary-action" disabled={isOpeningPdf} onClick={onTrySamplePdf}>
+                                    {trySamplePdf}
+                                </button>
+                            </div>
+                        )}
                         {hasPdf && historyPdfName === currentPdfName && [chatStarterSummary, chatStarterKeyPoints].map(prompt => (
                             <button key={prompt} type="button" className="secondary-action" onClick={() => handleSend(prompt)}>
                                 {prompt}
@@ -192,7 +202,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                         ))}
                     </div>
                 )}
-                {messages.map((m, idx) => (
+                {hasPdf && messages.map((m, idx) => (
                     <div key={idx} className={`chat-message ${m.role}`}>
                         {m.role === 'assistant' && (
                             <div className="msg-icon">
@@ -222,7 +232,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                         </div>
                     </div>
                 ))}
-                {isLoading && (
+                {hasPdf && isLoading && (
                     <div className="chat-message assistant loading">
                         <div className="msg-icon"><Loader2 className="spinning" size={14} /></div>
                         <div className="msg-bubble-wrapper">
@@ -232,14 +242,14 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                 )}
             </div>
 
-            {cleared && (
+            {hasPdf && cleared && (
                 <div className="chat-undo-bar" role="status">
                     <span>{chatCleared}</span>
                     <button type="button" onClick={undoClear}>{chatUndo}</button>
                 </div>
             )}
 
-            <form className="chat-input-area" onSubmit={e => {
+            {hasPdf && <form className="chat-input-area" onSubmit={e => {
                 e.preventDefault();
                 handleSend(input);
             }}>
@@ -265,7 +275,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                         <Send size={18} />
                     </button>
                 )}
-            </form>
+            </form>}
         </div>
     );
 }

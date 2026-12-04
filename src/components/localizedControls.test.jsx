@@ -46,7 +46,7 @@ test.each([
     expect([...elements(button)].find(node => node.type === 'span')?.props.children).toBe(newFolder);
 
     vi.mocked(useState).mockReturnValueOnce([[], vi.fn()]);
-    const welcome = [...elements(Chat({ locale, isOpen: true }))]
+    const welcome = [...elements(Chat({ locale, isOpen: true, hasPdf: true }))]
         .find(node => node.props.className === 'chat-welcome');
     expect([...elements(welcome)].find(node => node.type === 'p')?.props.children).toBe(chatPrompt);
 });
@@ -57,7 +57,7 @@ test.each([
     ['zh-CN', '复制', 'PDF 已更新', '无对比信息'],
     ['zh-TW', '複製', 'PDF 已更新', '無比對資訊'],
 ])('%s localizes chat copy and Markdown source badges', (locale, copy, stale, unknown) => {
-    const button = [...elements(Chat({ locale }))]
+    const button = [...elements(Chat({ locale, hasPdf: true }))]
         .find(node => node.props.className === 'msg-copy-btn');
     expect(button.props['aria-label']).toBe(copy);
     expect(button.props.title).toBe(copy);
@@ -95,7 +95,7 @@ test.each([
     const currentPdfName = 'fixture.pdf';
     const props = { requireAiModel: () => true, isOpen: true, locale, currentPdfName, pdfContent: 'Fixture document text' };
     const starterButtons = hasPdf => [...elements(Chat({ ...props, hasPdf }))]
-        .filter(node => node.type === 'button' && node.props.className === 'secondary-action');
+        .filter(node => node.type === 'button' && [summary, keyPoints].includes(node.props.children));
 
     expect(starterButtons(true)).toHaveLength(0); // Restored history exists.
 
@@ -135,7 +135,7 @@ test('stops a pending chat stream and can send another question', async () => {
         });
         refs.forEach(ref => vi.mocked(useRef).mockReturnValueOnce(ref));
         return [...elements(Chat({
-            requireAiModel: () => true, isOpen: true, locale: 'en', currentPdfName: 'fixture.pdf',
+            requireAiModel: () => true, isOpen: true, hasPdf: true, locale: 'en', currentPdfName: 'fixture.pdf',
         }))];
     };
     let stream;
@@ -192,7 +192,7 @@ test.each([
                 state[index] = typeof update === 'function' ? update(state[index]) : update;
             }]);
         });
-        return [...elements(Chat({ isOpen: true, locale, currentPdfName: 'fixture.pdf' }))];
+        return [...elements(Chat({ isOpen: true, hasPdf: true, locale, currentPdfName: 'fixture.pdf' }))];
     };
     vi.mocked(clearChatMessages).mockReset().mockResolvedValue(undefined);
     vi.mocked(saveChatMessages).mockReset().mockResolvedValue(undefined);

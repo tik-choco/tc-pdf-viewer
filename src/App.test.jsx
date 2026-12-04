@@ -124,6 +124,51 @@ test('opens the sample PDF and completes onboarding from the welcome step', asyn
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample.pdf');
 });
 
+test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('%s opens a PDF from the empty chat panel', async locale => {
+    saveAiSettings({ locale });
+    const copy = viewerMessages(locale);
+
+    for (const method of ['file', 'sample']) {
+        localStorage.setItem('tc-pdf-onboarding-done', '1');
+        const fetchSample = vi.fn(async () => new Response(new Uint8Array([1])));
+        vi.stubGlobal('fetch', fetchSample);
+        savePdf.mockClear();
+        await act(() => render(<AppEffects />, container));
+        await act(() => app.find(node => node.props.title === copy.aiChat).props.onClick());
+
+        const button = label => chat.find(node => node.type === 'button' && node.props.children === label);
+        const guidance = () => chat.find(node => node.type === 'p' && node.props.children === copy.chatOpenPdfPrompt);
+        expect(guidance()).toBeDefined();
+        expect(button(copy.chatStarterSummary)).toBeUndefined();
+        expect(chat.some(node => node.type === 'textarea')).toBe(false);
+        expect(button(copy.openPdfFile).props.disabled).toBe(false);
+        expect(button(copy.trySamplePdf).props.disabled).toBe(false);
+
+        const input = app.find(node => node.type === 'input' && node.props.type === 'file');
+        const click = vi.fn();
+        input.ref.current = { click };
+        button(copy.openPdfFile).props.onClick();
+        expect(click).toHaveBeenCalledOnce();
+        expect(guidance()).toBeDefined();
+        expect(savePdf).not.toHaveBeenCalled();
+
+        if (method === 'sample') {
+            await act(() => button(copy.trySamplePdf).props.onClick());
+            expect(fetchSample).toHaveBeenCalledExactlyOnceWith(`${import.meta.env.BASE_URL}sample.pdf`);
+        } else {
+            const file = new File([new Uint8Array([1])], 'fixture.pdf', { type: 'application/pdf' });
+            await act(() => input.props.onChange({ currentTarget: { files: [file], value: file.name } }));
+        }
+
+        expect(savePdf).toHaveBeenCalledWith(method === 'sample' ? 'Sample.pdf' : 'fixture.pdf', new Uint8Array([1]), undefined);
+        expect(guidance()).toBeUndefined();
+        await vi.waitFor(() => expect(button(copy.chatStarterSummary)).toBeDefined());
+        expect(button(copy.chatStarterKeyPoints)).toBeDefined();
+        expect(chatAi).not.toHaveBeenCalled();
+        await act(() => render(null, container));
+    }
+});
+
 test('keeps the welcome step available until a local PDF is selected', async () => {
     saveAiSettings({ locale: 'ja' });
     await act(() => render(<AppEffects />, container));

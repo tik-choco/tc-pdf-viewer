@@ -1533,6 +1533,9 @@ export function App() {
             lastExplainedText={lastHoverText}
             currentPdfName={currentPdfName}
             hasPdf={Boolean(pdfData)}
+            onOpenPdf={handleOpenPdf}
+            onTrySamplePdf={handleTrySamplePdf}
+            isOpeningPdf={isOpeningPdf}
             pdfContent={pdfContent}
             ocrMarkdown={ocrMarkdown}
             onResizerMouseDown={() => setIsResizingChat(true)}
