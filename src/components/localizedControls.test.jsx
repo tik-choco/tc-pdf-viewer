@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { useRef, useState } from 'preact/hooks';
 import { viewerMessages } from '../i18n/viewer';
 import { chatAi } from '../services/ai';
-import { saveChatMessages } from '../services/storage';
+import { clearChatMessages, saveChatMessages } from '../services/storage';
 import Chat from './Chat';
 import MarkdownViewer from './MarkdownViewer';
 import { FileBrowser } from './sidebar/FileBrowser';
@@ -175,6 +175,45 @@ test('stops a pending chat stream and can send another question', async () => {
         { role: 'assistant', content: 'Partial reply' },
         { role: 'user', content: 'Rephrased question' },
     ]);
+});
+
+test.each([
+    ['en', 'Clear chat history', 'Chat cleared', 'Undo'],
+    ['ja', '履歴を削除', 'チャットを消去しました', '元に戻す'],
+])('%s undoes clearing the chat and restores the saved history', (locale, clearLabel, clearedLabel, undoLabel) => {
+    const saved = [
+        { role: 'user', content: 'What is this?' },
+        { role: 'assistant', content: 'A fixture.' },
+    ];
+    const state = [saved, 'fixture.pdf', '', false, null];
+    const render = () => {
+        state.forEach((value, index) => {
+            vi.mocked(useState).mockReturnValueOnce([value, update => {
+                state[index] = typeof update === 'function' ? update(state[index]) : update;
+            }]);
+        });
+        return [...elements(Chat({ isOpen: true, locale, currentPdfName: 'fixture.pdf' }))];
+    };
+    vi.mocked(clearChatMessages).mockReset().mockResolvedValue(undefined);
+    vi.mocked(saveChatMessages).mockReset().mockResolvedValue(undefined);
+
+    const clear = render().find(node => node.props.className === 'clear-chat-btn');
+    expect(clear.props['aria-label']).toBe(clearLabel);
+    clear.props.onClick();
+    expect(state[0]).toEqual([]);
+    expect(clearChatMessages).toHaveBeenCalledExactlyOnceWith('fixture.pdf');
+
+    const bar = render().find(node => node.props.className === 'chat-undo-bar');
+    expect(bar.props.role).toBe('status');
+    const barNodes = [...elements(bar)];
+    expect(barNodes.find(node => node.type === 'span').props.children).toBe(clearedLabel);
+    const undo = barNodes.find(node => node.type === 'button');
+    expect(undo.props.children).toBe(undoLabel);
+    undo.props.onClick();
+
+    expect(state[0]).toEqual(saved);
+    expect(saveChatMessages).toHaveBeenCalledExactlyOnceWith('fixture.pdf', saved);
+    expect(render().some(node => node.props.className === 'chat-undo-bar')).toBe(false);
 });
 
 test.each(['ja', 'zh-CN', 'zh-TW'])('%s localizes the view-mode labels and default folder', (locale) => {

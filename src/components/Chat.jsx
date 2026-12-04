@@ -8,21 +8,32 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 
 /** How close to the bottom still counts as "following the stream". */
 const STICK_THRESHOLD_PX = 32;
+/** How long the "Chat cleared · Undo" bar stays available. */
+const UNDO_CLEAR_MS = 6000;
 
 export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy, sendMessage, chatStop, chatStopped, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
+    const { copy, sendMessage, chatStop, chatStopped, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints, clearChatHistory, chatCleared, chatUndo } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    // Snapshot of the conversation that was just cleared, kept so it can be undone.
+    const [cleared, setCleared] = useState(null);
     const scrollRef = useRef(null);
     const stickToBottomRef = useRef(true);
     const chatRevisionRef = useRef(0);
     const requestRef = useRef(null);
 
     useEffect(() => {
+        if (!cleared) return;
+        const timer = setTimeout(() => setCleared(null), UNDO_CLEAR_MS);
+        return () => clearTimeout(timer);
+    }, [cleared]);
+
+    useEffect(() => {
         let cancelled = false;
         stickToBottomRef.current = true;
+        setCleared(null);
         if (currentPdfName) {
             loadChatMessages(currentPdfName).then((saved) => {
                 if (!cancelled) {
@@ -73,6 +84,8 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
         const controller = new AbortController();
         const { signal } = controller;
         requestRef.current = controller;
+        // A new conversation replaces the cleared one; undoing would overwrite it.
+        setCleared(null);
 
         // Sending is an explicit "show me what comes next" gesture.
         stickToBottomRef.current = true;
@@ -139,11 +152,19 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
     };
 
     const clearChat = () => {
-        if (confirm('チャットの履歴を消去しますか？')) {
-            chatRevisionRef.current += 1;
-            setMessages([]);
-            if (currentPdfName) clearChatMessages(currentPdfName).catch((err) => console.warn('failed to clear chat history', err));
-        }
+        if (requestRef.current || messages.length === 0) return;
+        chatRevisionRef.current += 1;
+        setCleared({ pdfName: currentPdfName, messages });
+        setMessages([]);
+        if (currentPdfName) clearChatMessages(currentPdfName).catch((err) => console.warn('failed to clear chat history', err));
+    };
+
+    const undoClear = () => {
+        if (!cleared) return;
+        chatRevisionRef.current += 1;
+        setMessages(cleared.messages);
+        if (cleared.pdfName) saveChatMessages(cleared.pdfName, cleared.messages).catch((err) => console.warn('failed to restore chat history', err));
+        setCleared(null);
     };
 
     return (
@@ -154,7 +175,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
             />
             <div className="chat-header">
                 <h3> </h3>
-                <button className="clear-chat-btn" onClick={clearChat} title="履歴を削除">
+                <button className="clear-chat-btn" onClick={clearChat} title={clearChatHistory} aria-label={clearChatHistory}>
                     <Trash2 size={16} />
                 </button>
             </div>
@@ -210,6 +231,13 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                     </div>
                 )}
             </div>
+
+            {cleared && (
+                <div className="chat-undo-bar" role="status">
+                    <span>{chatCleared}</span>
+                    <button type="button" onClick={undoClear}>{chatUndo}</button>
+                </div>
+            )}
 
             <form className="chat-input-area" onSubmit={e => {
                 e.preventDefault();
