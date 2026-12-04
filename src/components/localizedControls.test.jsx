@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { viewerMessages } from '../i18n/viewer';
 import { chatAi } from '../services/ai';
 import { saveChatMessages } from '../services/storage';
@@ -19,7 +19,7 @@ vi.mock('preact/hooks', () => ({
     ] : typeof initial === 'function' ? initial() : initial, vi.fn()]),
     useEffect: vi.fn(),
     useMemo: calculate => calculate(),
-    useRef: current => ({ current }),
+    useRef: vi.fn(current => ({ current })),
 }));
 
 function* elements(node) {
@@ -122,6 +122,59 @@ test.each([
         'chat',
         expect.objectContaining({ stream: true }),
     );
+});
+
+test('stops a pending chat stream and can send another question', async () => {
+    const state = [[], 'fixture.pdf', 'First question', false];
+    const refs = [{ current: null }, { current: true }, { current: 0 }, { current: null }];
+    const render = () => {
+        state.forEach((value, index) => {
+            vi.mocked(useState).mockReturnValueOnce([value, update => {
+                state[index] = typeof update === 'function' ? update(state[index]) : update;
+            }]);
+        });
+        refs.forEach(ref => vi.mocked(useRef).mockReturnValueOnce(ref));
+        return [...elements(Chat({
+            requireAiModel: () => true, isOpen: true, locale: 'en', currentPdfName: 'fixture.pdf',
+        }))];
+    };
+    let stream;
+    vi.mocked(chatAi).mockReset()
+        .mockImplementationOnce((_messages, _task, options) => {
+            stream = options;
+            return new Promise(() => {});
+        })
+        .mockResolvedValueOnce('Second reply');
+    vi.mocked(saveChatMessages).mockReset().mockResolvedValue(undefined);
+
+    const enter = { key: 'Enter', preventDefault: vi.fn() };
+    render().find(node => node.type === 'textarea').props.onKeyDown(enter);
+    stream.onDelta('Partial reply', 'Partial reply');
+    const stop = render().find(node => node.props['aria-label'] === 'Stop');
+    expect(stop.props.type).toBe('button');
+    stop.props.onClick();
+    stream.onDelta('Late text', 'Partial reply Late text');
+    await vi.waitFor(() => expect(render().some(node => node.props['aria-label'] === 'Stop')).toBe(false));
+
+    const stoppedChat = render();
+    expect(stream.signal.aborted).toBe(true);
+    expect(stoppedChat.some(node => node.props.className === 'chat-message assistant loading')).toBe(false);
+    expect(stoppedChat.some(node => node.props.children === 'Response stopped')).toBe(true);
+    expect(saveChatMessages).toHaveBeenLastCalledWith('fixture.pdf', [
+        { role: 'user', content: 'First question' },
+        { role: 'assistant', content: 'Partial reply', stopped: true },
+    ]);
+
+    stoppedChat.find(node => node.type === 'textarea').props.onInput({ target: { value: 'Rephrased question' } });
+    const ready = render();
+    expect(ready.find(node => node.props['aria-label'] === 'Send message').props.disabled).toBe(false);
+    ready.find(node => node.type === 'textarea').props.onKeyDown(enter);
+    await vi.waitFor(() => expect(render().some(node => node.props['aria-label'] === 'Send message')).toBe(true));
+    expect(chatAi).toHaveBeenCalledTimes(2);
+    expect(chatAi.mock.lastCall[0].slice(-2)).toEqual([
+        { role: 'assistant', content: 'Partial reply' },
+        { role: 'user', content: 'Rephrased question' },
+    ]);
 });
 
 test.each(['ja', 'zh-CN', 'zh-TW'])('%s localizes the view-mode labels and default folder', (locale) => {

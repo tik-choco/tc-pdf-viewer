@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'preact/hooks';
-import { Send, Trash2, Bot, Loader2, Copy } from 'lucide-preact';
+import { Send, Trash2, Bot, Loader2, Copy, Square } from 'lucide-preact';
 import { chatAi } from '../services/ai';
 import { renderMarkdown } from '../utils/markdown';
 import { loadChatMessages, saveChatMessages, clearChatMessages } from '../services/storage';
@@ -10,7 +10,7 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 const STICK_THRESHOLD_PX = 32;
 
 export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy, sendMessage, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
+    const { copy, sendMessage, chatStop, chatStopped, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
@@ -18,7 +18,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
     const scrollRef = useRef(null);
     const stickToBottomRef = useRef(true);
     const chatRevisionRef = useRef(0);
-    const loadingRef = useRef(false);
+    const requestRef = useRef(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -43,8 +43,8 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
         let active = true;
         const refresh = () => {
             const revision = chatRevisionRef.current;
-            if (currentPdfName && !loadingRef.current) loadChatMessages(currentPdfName).then(saved => {
-                if (active && !loadingRef.current && revision === chatRevisionRef.current) setMessages(saved);
+            if (currentPdfName && !requestRef.current) loadChatMessages(currentPdfName).then(saved => {
+                if (active && !requestRef.current && revision === chatRevisionRef.current) setMessages(saved);
             });
         };
         window.addEventListener(APPLIED_EVENT, refresh);
@@ -68,9 +68,11 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
     }, [messages, isLoading]);
 
     const handleSend = async (prompt) => {
-        if (!prompt.trim() || loadingRef.current || !requireAiModel('chat')) return;
+        if (!prompt.trim() || requestRef.current || !requireAiModel('chat')) return;
         chatRevisionRef.current += 1;
-        loadingRef.current = true;
+        const controller = new AbortController();
+        const { signal } = controller;
+        requestRef.current = controller;
 
         // Sending is an explicit "show me what comes next" gesture.
         stickToBottomRef.current = true;
@@ -98,10 +100,20 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
             const assistantIndex = newMessages.length;
             setMessages([...newMessages, { role: 'assistant', content: '' }]);
 
-            const response = await chatAi([systemPrompt, ...newMessages], 'chat', {
+            let partial = '';
+            const stopped = new Promise(resolve => {
+                signal.addEventListener('abort', () => resolve(partial), { once: true });
+            });
+            const requestMessages = newMessages
+                .filter(message => !message.stopped || message.content)
+                .map(({ role, content }) => ({ role, content }));
+            const request = chatAi([systemPrompt, ...requestMessages], 'chat', {
+                signal,
                 stream: true,
                 timeoutMs: 120000,
                 onDelta: (_delta, content) => {
+                    if (signal.aborted) return;
+                    partial = content;
                     setMessages(current => {
                         const next = [...current];
                         next[assistantIndex] = { role: 'assistant', content };
@@ -109,7 +121,11 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                     });
                 }
             });
-            const finalMessages = [...newMessages, { role: 'assistant', content: response }];
+            const response = await Promise.race([stopped, request]);
+            const reply = signal.aborted
+                ? { role: 'assistant', content: partial, stopped: true }
+                : { role: 'assistant', content: response };
+            const finalMessages = [...newMessages, reply];
             setMessages(finalMessages);
             if (currentPdfName) saveChatMessages(currentPdfName, finalMessages).catch((err) => console.warn('failed to save chat message', err));
         } catch (err) {
@@ -117,7 +133,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
             setMessages(errMessages);
             if (currentPdfName) saveChatMessages(currentPdfName, errMessages).catch((err2) => console.warn('failed to save chat message', err2));
         } finally {
-            loadingRef.current = false;
+            requestRef.current = null;
             setIsLoading(false);
         }
     };
@@ -181,6 +197,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                                 className="msg-bubble markdown-body"
                                 dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }}
                             />
+                            {m.stopped && <small role="status">{chatStopped}</small>}
                         </div>
                     </div>
                 ))}
@@ -211,9 +228,15 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                     rows={1}
                     autoComplete="off"
                 />
-                <button type="submit" aria-label={sendMessage} disabled={!input.trim() || isLoading}>
-                    <Send size={18} />
-                </button>
+                {isLoading ? (
+                    <button type="button" aria-label={chatStop} title={chatStop} onClick={() => requestRef.current?.abort()}>
+                        <Square size={18} />
+                    </button>
+                ) : (
+                    <button type="submit" aria-label={sendMessage} disabled={!input.trim()}>
+                        <Send size={18} />
+                    </button>
+                )}
             </form>
         </div>
     );
