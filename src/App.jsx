@@ -1287,7 +1287,10 @@ export function App() {
         onChange={event => {
           const file = event.currentTarget.files[0];
           event.currentTarget.value = '';
-          if (file) openFromEmptyState(file);
+          if (file) {
+            if (showOnboarding) closeOnboarding();
+            return openFromEmptyState(file);
+          }
         }}
       />
       <Sidebar
@@ -1614,6 +1617,7 @@ export function App() {
         <Onboarding
           locale={currentAiSettings.locale}
           onClose={closeOnboarding}
+          onOpenPdf={handleOpenPdf}
           onTrySamplePdf={handleTrySamplePdf}
         />
       )}

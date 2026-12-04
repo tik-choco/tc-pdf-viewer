@@ -114,7 +114,7 @@ function OnboardingDots({ step }) {
     );
 }
 
-export function Onboarding({ onClose, onTrySamplePdf, locale }) {
+export function Onboarding({ onClose, onOpenPdf, onTrySamplePdf, locale }) {
     const [step, setStep] = useState(0);
     const welcome = WELCOME[locale];
     const messages = viewerMessages(locale);
@@ -185,6 +185,11 @@ export function Onboarding({ onClose, onTrySamplePdf, locale }) {
                             <button type="button" className="ob-btn" onClick={goBack}>
                                 <ArrowLeft size={16} />
                                 戻る
+                            </button>
+                        )}
+                        {step === 0 && (
+                            <button type="button" className="ob-btn" onClick={onOpenPdf}>
+                                {messages.openPdfFile}
                             </button>
                         )}
                         {step === 0 && (

@@ -122,6 +122,31 @@ test('opens the sample PDF and completes onboarding from the welcome step', asyn
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample.pdf');
 });
 
+test('keeps the welcome step available until a local PDF is selected', async () => {
+    saveAiSettings({ locale: 'ja' });
+    await act(() => render(<AppEffects />, container));
+    const input = app.find(node => node.type === 'input' && node.props.type === 'file');
+    const click = vi.fn();
+    input.ref.current = { click };
+    const open = onboarding.find(node => node.type === 'button' && node.props.children === viewerMessages('ja').openPdfFile);
+
+    open.props.onClick();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(isOnboardingDone()).toBe(false);
+    expect(onboarding).toContain(open);
+    expect(savePdf).not.toHaveBeenCalled();
+
+    open.props.onClick();
+    expect(click).toHaveBeenCalledTimes(2);
+    const pdf = new File([new Uint8Array([1])], 'fixture.pdf', { type: 'application/pdf' });
+    await act(() => input.props.onChange({ currentTarget: { files: [pdf], value: pdf.name } }));
+
+    expect(isOnboardingDone()).toBe(true);
+    expect(onboarding).toEqual([]);
+    expect(savePdf).toHaveBeenCalledWith(pdf.name, new Uint8Array([1]), undefined);
+    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe(pdf.name);
+});
+
 test('opens a PDF dropped on the empty viewer and rejects other file types', async () => {
     saveAiSettings({ locale: 'ja' });
     await act(() => render(<AppEffects />, container));
