@@ -7,6 +7,7 @@
 1. [デモを開く](https://tik-choco.github.io/tc-pdf-viewer/)。
 2. サイドバーで「PDFを開く」からファイルを選ぶか、「サンプルPDFを試す」を選びます。
 3. AI 機能を使うには、サイドバーの歯車から「AI設定」を開き、プロバイダーを設定して、使いたい機能のモデルを選びます。
+4. PDF を開いた状態で「Markdown」を選び、「PDFのテキストを使用」を選ぶと、選択できるテキストから編集可能な Markdown を作成できます。スキャンしたページには「OCRを実行」を選びます。
 
 ## English
 
@@ -24,3 +25,4 @@ Read PDFs in your browser. With AI configured, you can get explanations and tran
 1. [打开在线演示](https://tik-choco.github.io/tc-pdf-viewer/)。
 2. 在侧边栏选择「打开 PDF」以选取文件，或选择「试用示例 PDF」。
 3. 如需使用 AI 功能，点击侧边栏的齿轮图标打开「AI设置」，配置服务提供商，并为要使用的功能选择模型。
+4. 打开 PDF 后，选择「Markdown」，再选择「使用 PDF 文本」，即可将可选中的文字转换为可编辑的 Markdown。对于扫描页面，选择「运行 OCR」。
