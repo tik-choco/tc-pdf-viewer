@@ -24,9 +24,11 @@ function findNode(node, matches) {
     return typeof node.type === 'string' ? findNode(node.props.children, matches) : null;
 }
 
-test('offers Retry and Open another PDF when the document fails to load', async () => {
+test.each([
+    ['invalid', new Uint8Array([1])],
+    ['empty', new Uint8Array(0)],
+])('offers Retry and Open another PDF when an %s file fails to load', async (_fixture, pdfData) => {
     const container = {};
-    const pdfData = new Uint8Array([1]);
     const messages = viewerMessages('en');
     const onOpenPdf = vi.fn();
     let content;

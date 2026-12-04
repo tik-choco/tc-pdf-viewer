@@ -143,7 +143,7 @@ function LazyPage({ pageNumber, width, scale, errorMessage, onPageRendered }) {
 
 export default function PdfViewer(props) {
     const storageKey = useMemo(() => {
-        if (!props.pdfData?.byteLength) return null;
+        if (!props.pdfData) return null;
         const bytes = props.pdfData instanceof Uint8Array ? props.pdfData : new Uint8Array(props.pdfData);
         return `mist_pdf_page:${bytesToHex(sha256(bytes))}`;
     }, [props.pdfData]);
@@ -164,12 +164,11 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
     const pendingResume = useRef(null);
     const keyboardScrollTop = useRef(null);
     const messages = viewerMessages(locale);
-    const isEmptyPdf = pdfData?.byteLength === 0;
 
     const file = useMemo(() => (fileUrl ? { url: fileUrl } : null), [fileUrl]);
 
     useEffect(() => {
-        if (!pdfData || isEmptyPdf) {
+        if (!pdfData) {
             setFileUrl(null);
             return;
         }
@@ -177,7 +176,7 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
         const url = URL.createObjectURL(blob);
         setFileUrl(url);
         return () => URL.revokeObjectURL(url);
-    }, [pdfData, isEmptyPdf]);
+    }, [pdfData]);
 
     const handleDocumentLoadSuccess = useCallback((pdf) => {
         try {
@@ -350,10 +349,10 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
         document.body.removeChild(a);
     }, [fileUrl, fileName]);
 
-    if (!pdfData || isEmptyPdf || !fileUrl) {
+    if (!pdfData || !fileUrl) {
         return (
             <div className="pdf-viewer-container empty-state">
-                <p>{isEmptyPdf ? messages.emptyPdf : messages.openPdf}</p>
+                <p>{messages.openPdf}</p>
             </div>
         );
     }
