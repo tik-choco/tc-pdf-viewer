@@ -14,6 +14,7 @@ import { SettingsPanel } from './components/sidebar/SettingsPanel';
 import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
 import { getOcrMarkdown, getPdfList, loadPdf, saveOcrMarkdown, savePdf } from './services/storage';
 import { extractText } from './services/pdf';
+import { aiMessages } from './i18n/ai.js';
 import { viewerMessages } from './i18n/viewer';
 
 vi.mock('./services/ai', async () => {
@@ -292,12 +293,13 @@ test.each([
     await act(() => button(viewerMessages(locale).aiChat).props.onClick());
     await act(() => button('Markdown view').props.onClick());
 
-    const expectSettingsAction = async request => {
+    const expectSettingsAction = async (request, inChat = false) => {
         await act(request);
-        const notice = app.find(node => node.props.className === 'ai-setup-notice');
+        const notice = (inChat ? chat : app).find(node => node.props.className === 'ai-setup-notice');
+        if (inChat) expect(app.some(node => node.props.className === 'ai-setup-notice')).toBe(false);
         expect(notice).toBeDefined();
         const controls = [...elements(notice)];
-        expect(controls.find(node => node.props.role === 'status').props.children).toBe(message);
+        expect(controls.find(node => node.props.role === 'status').props.children).toBe(inChat ? aiMessages(locale).chatSetup : message);
         const action = controls.find(node => node.type === 'button');
         expect(action.props.children).toBe(settingsLabel);
         await act(() => action.props.onClick());
@@ -306,12 +308,14 @@ test.each([
         expect(panel).toBeDefined();
         await act(() => panel.props.onClose());
         expect(sidebar.some(node => node.type === SettingsPanel)).toBe(false);
-        expect(app.some(node => node.props.className === 'ai-setup-notice')).toBe(false);
+        expect([...app, ...chat].some(node => node.props.className === 'ai-setup-notice')).toBe(false);
     };
 
-    await expectSettingsAction(() => chat.find(node => node.props.className === 'secondary-action').props.onClick());
+    const starter = chat.find(node => node.type === 'button' && node.props.children === viewerMessages(locale).chatStarterSummary);
+    await expectSettingsAction(() => starter.props.onClick(), true);
+    expect(chatAi).not.toHaveBeenCalled();
     await act(() => chat.find(node => node.type === 'textarea').props.onInput({ target: { value: 'A question' } }));
-    await expectSettingsAction(() => chat.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }));
+    await expectSettingsAction(() => chat.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }), true);
     expect(chat.find(node => node.type === 'textarea').props.value).toBe('A question');
 
     const markdown = () => app.find(node => node.type === MarkdownViewer);

@@ -101,16 +101,16 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia?.('(max-width: 600px)')?.matches);
   const [chatOpen, setChatOpen] = useState(false);
   const [aiSettingsRequest, setAiSettingsRequest] = useState(0);
-  const [showAiSetupNotice, setShowAiSetupNotice] = useState(false);
+  const [aiSetupTask, setAiSetupTask] = useState(null);
 
   const requireAiModel = task => {
     const configured = Boolean(resolveAiModel(task));
-    setShowAiSetupNotice(!configured);
+    setAiSetupTask(configured ? null : task);
     return configured;
   };
 
   const openAiSettings = () => {
-    setShowAiSetupNotice(false);
+    setAiSetupTask(null);
     setSidebarOpen(true);
     setAiSettingsRequest(request => request + 1);
   };
@@ -1427,7 +1427,7 @@ export function App() {
           </button>
         </header>
 
-        {showAiSetupNotice && (
+        {aiSetupTask && aiSetupTask !== 'chat' && (
           <div className="ai-setup-notice">
             <span role="status">{aiCopy.noModel}</span>
             <button type="button" className="secondary-action" onClick={openAiSettings}>{aiCopy.settingsTitle}</button>
@@ -1531,6 +1531,8 @@ export function App() {
 
           <Chat
             requireAiModel={requireAiModel}
+            showAiSetupNotice={aiSetupTask === 'chat'}
+            onOpenAiSettings={openAiSettings}
             isOpen={chatOpen}
             locale={currentAiSettings.locale}
             lastExplainedText={lastHoverText}

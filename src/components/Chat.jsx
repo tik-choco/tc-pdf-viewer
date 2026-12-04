@@ -3,6 +3,7 @@ import { Send, Trash2, Bot, Loader2, Copy, Square } from 'lucide-preact';
 import { chatAi } from '../services/ai';
 import { renderMarkdown } from '../utils/markdown';
 import { loadChatMessages, saveChatMessages, clearChatMessages } from '../services/storage';
+import { aiMessages } from '../i18n/ai.js';
 import { viewerMessages } from '../i18n/viewer.js';
 import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 
@@ -11,8 +12,9 @@ const STICK_THRESHOLD_PX = 32;
 /** How long the "Chat cleared · Undo" bar stays available. */
 const UNDO_CLEAR_MS = 6000;
 
-export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, onOpenPdf, onTrySamplePdf, isOpeningPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
+export default function Chat({ requireAiModel, showAiSetupNotice, onOpenAiSettings, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, onOpenPdf, onTrySamplePdf, isOpeningPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
     const { copy, sendMessage, chatStop, chatStopped, chatOpenPdfPrompt, openPdfFile, trySamplePdf, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints, clearChatHistory, chatCleared, chatUndo } = viewerMessages(locale);
+    const { chatSetup, settingsTitle } = aiMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
@@ -246,6 +248,13 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                 <div className="chat-undo-bar" role="status">
                     <span>{chatCleared}</span>
                     <button type="button" onClick={undoClear}>{chatUndo}</button>
+                </div>
+            )}
+
+            {hasPdf && showAiSetupNotice && (
+                <div className="ai-setup-notice">
+                    <span role="status">{chatSetup}</span>
+                    <button type="button" className="secondary-action" onClick={onOpenAiSettings}>{settingsTitle}</button>
                 </div>
             )}
 

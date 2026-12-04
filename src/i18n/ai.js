@@ -7,6 +7,7 @@ export const AI_MESSAGES = {
         ocrTip: 'Vision model used to extract text from page images.',
         settingsTitle: 'AI settings', language: 'Language', guide: 'Open setup guide',
         noModel: 'No usable AI model is configured. Choose a model in AI settings.',
+        chatSetup: 'Set up AI to chat about this PDF.',
     },
     ja: {
         explain: '説明', translate: '翻訳', chat: 'チャット', ocr: 'OCR',
@@ -16,6 +17,7 @@ export const AI_MESSAGES = {
         ocrTip: 'ページ画像からのテキスト抽出に使うVisionモデルです。',
         settingsTitle: 'AI設定', language: '言語', guide: 'セットアップガイドを開く',
         noModel: '利用できるAIモデルが設定されていません。AI設定でモデルを選択してください。',
+        chatSetup: 'このPDFについてチャットするには、AIを設定してください。',
     },
     'zh-CN': {
         explain: '解释', translate: '翻译', chat: '聊天', ocr: 'OCR',
@@ -25,6 +27,7 @@ export const AI_MESSAGES = {
         ocrTip: '用于从页面图像提取文本的视觉模型。',
         settingsTitle: 'AI设置', language: '语言', guide: '打开设置指南',
         noModel: '尚未配置可用的AI模型。请在AI设置中选择模型。',
+        chatSetup: '请先设置AI，再就此PDF进行聊天。',
     },
     'zh-TW': {
         explain: '解釋', translate: '翻譯', chat: '聊天', ocr: 'OCR',
@@ -34,6 +37,7 @@ export const AI_MESSAGES = {
         ocrTip: '用於從頁面影像擷取文字的視覺模型。',
         settingsTitle: 'AI設定', language: '語言', guide: '開啟設定指南',
         noModel: '尚未設定可用的AI模型。請在AI設定中選擇模型。',
+        chatSetup: '請先設定AI，再就此PDF聊天。',
     },
 };
 
