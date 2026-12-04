@@ -126,6 +126,7 @@ export function App() {
   const [ocrMarkdown, setOcrMarkdown] = useState('');
   const [ocrStatus, setOcrStatus] = useState('');
   const [ocrError, setOcrError] = useState('');
+  const [pdfTextStatus, setPdfTextStatus] = useState('');
   const [translatedMarkdown, setTranslatedMarkdown] = useState('');
   const [markdownTranslateStatus, setMarkdownTranslateStatus] = useState('');
   const [markdownTranslateError, setMarkdownTranslateError] = useState('');
@@ -226,6 +227,7 @@ export function App() {
         if (hasPendingOcr()) return;
         setCurrentPdfName(null);
         setPdfData(null);
+        setPdfTextStatus('');
         setPdfLoadFailed(false);
         setPdfContent('');
         setOcrMarkdown('');
@@ -248,6 +250,7 @@ export function App() {
       });
       getOcrMarkdown(name).catch(() => null).then(ocr => {
         if (!current() || hasPendingOcr()) return;
+        if (ocr) ocrEditRevisionRef.current += 1;
         setOcrMarkdown(ocr ?? '');
       });
       getTranslatedMarkdown(name, language).catch(() => null).then(translation => {
@@ -429,7 +432,7 @@ export function App() {
   }, []);
 
   const ensureOcrSummaryInBackground = useCallback((pdfName, markdown) => {
-    if (!pdfName || !markdown?.trim()) return;
+    if (!pdfName || !markdown?.trim() || !resolveAiModel('chat')) return;
 
     const currentEntry = getOcrMarkdownIndexSnapshot()[pdfName];
     if (currentEntry?.summary || summaryGenerationRef.current.has(pdfName)) return;
@@ -877,6 +880,7 @@ export function App() {
     setCurrentPdfName(name);
     setResumeLastPage(resume);
     setPdfData(null);
+    setPdfTextStatus('');
     setPdfLoadFailed(false);
     setPdfContent('');
     setOcrMarkdown('');
@@ -1155,6 +1159,29 @@ export function App() {
     localStorage.setItem('mist_last_lang', lang);
   };
 
+  const usePdfText = async () => {
+    if (!pdfData || isPdfMasking || ocrMarkdown || isCurrentOcrBusy || pdfTextStatus === 'loading') return;
+
+    const requestId = pdfTextRequestRef.current;
+    const editRevision = ocrEditRevisionRef.current;
+    setPdfTextStatus('loading');
+    const text = await extractText(pdfData, Infinity, { plainText: true });
+    if (requestId !== pdfTextRequestRef.current || currentPdfNameRef.current !== currentPdfName) return;
+    setPdfTextStatus('');
+    if (editRevision !== ocrEditRevisionRef.current) return;
+    if (!text.trim()) {
+      setPdfTextStatus('empty');
+      return;
+    }
+
+    // Escape Markdown punctuation so PDF content stays literal in the preview.
+    const markdown = text.replace(/[\\`*_{}\[\]()<>#+.!~|&$=:\-]/g, '\\$&');
+    ocrEditedRef.current = true;
+    ocrEditRevisionRef.current += 1;
+    setOcrError('');
+    setOcrMarkdown(markdown);
+  };
+
   const runOcrToMarkdown = async () => {
     if (!pdfData || !currentPdfName || !requireAiModel('ocr')) return;
 
@@ -1180,11 +1207,13 @@ export function App() {
       if (editRevision === ocrEditRevisionRef.current) ocrEditedRef.current = false;
       setOcrMarkdownIndex(getOcrMarkdownIndexSnapshot());
       window.dispatchEvent(new CustomEvent('sync-data-updated'));
-      setOcrStatus('Generating summary...');
-      try {
-        await generateAndSaveOcrSummary(currentPdfName, ocrMarkdown);
-      } catch (summaryErr) {
-        console.warn('Failed to generate OCR summary:', summaryErr);
+      if (resolveAiModel('chat')) {
+        setOcrStatus('Generating summary...');
+        try {
+          await generateAndSaveOcrSummary(currentPdfName, ocrMarkdown);
+        } catch (summaryErr) {
+          console.warn('Failed to generate OCR summary:', summaryErr);
+        }
       }
       setOcrStatus('Saved');
     } catch (err) {
@@ -1470,6 +1499,9 @@ export function App() {
                   error={messages[currentOcrError]}
                   isRunning={isCurrentOcrBusy}
                   hasPdf={Boolean(pdfData)}
+                  onUsePdfText={usePdfText}
+                  pdfTextStatus={pdfTextStatus}
+                  isLoadingPdf={isPdfMasking}
                   onRunOcr={runOcrToMarkdown}
                   onSave={saveCurrentOcrMarkdown}
                   onCopy={copyOcrMarkdown}

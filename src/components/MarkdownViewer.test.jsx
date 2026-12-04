@@ -94,16 +94,23 @@ test.each([
     await act(() => render(null, container));
 });
 
-test.each(['en', 'ja', 'zh-CN'])('%s explains how to create Markdown and updates the pane as OCR runs', async (locale) => {
+test.each(['en', 'ja', 'zh-CN', 'zh-TW'])('%s offers PDF text and shows OCR guidance for scans', async (locale) => {
     const messages = viewerMessages(locale);
     const viewer = mountViewer(new Map());
     const onRunOcr = vi.fn();
-    const props = { locale, hasPdf: true, markdown: '', isRunning: false, onRunOcr };
+    const onUsePdfText = vi.fn();
+    const props = { locale, hasPdf: true, markdown: '', isRunning: false, onRunOcr, onUsePdfText };
     const emptyState = () => viewer.find(node => node.props.className === 'markdown-empty-state');
     const action = () => findNode(emptyState(), node => node.type === 'button');
 
     await viewer.render(undefined, props);
     expect(findNode(emptyState(), node => node.type === 'p').props.children).toBe(messages.emptyMarkdown);
+    expect(toChildArray(action().props.children)).toContain(messages.usePdfText);
+    await act(() => action().props.onClick());
+    expect(onUsePdfText).toHaveBeenCalledTimes(1);
+
+    await viewer.render(undefined, { ...props, pdfTextStatus: 'empty' });
+    expect(findNode(emptyState(), node => node.type === 'p').props.children).toBe(messages.pdfTextNeedsOcr);
     expect(toChildArray(action().props.children)).toContain(messages.runOcr);
     expect(action().props.disabled).toBe(false);
     await act(() => action().props.onClick());

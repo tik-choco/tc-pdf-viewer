@@ -51,6 +51,9 @@ export default function MarkdownViewer({
     isRunning,
     hasPdf,
     onRunOcr,
+    onUsePdfText,
+    pdfTextStatus,
+    isLoadingPdf,
     onSave,
     onCopy,
     onDownload,
@@ -79,12 +82,32 @@ export default function MarkdownViewer({
     const translatedHtml = useMemo(() => renderMarkdown(translatedMarkdown), [translatedMarkdown]);
     const messages = viewerMessages(locale);
     const hasMarkdown = Boolean(html.trim());
-    const emptyMessage = isRunning ? messages.generatingMarkdown
-        : hasPdf ? messages.emptyMarkdown : messages.openPdf;
-    const busy = isRunning || isTranslating;
+    const isReadingPdfText = pdfTextStatus === 'loading';
+    const needsOcr = pdfTextStatus === 'empty';
+    const emptyMessage = isRunning || isReadingPdfText ? messages.generatingMarkdown
+        : needsOcr ? messages.pdfTextNeedsOcr : hasPdf ? messages.emptyMarkdown : messages.openPdf;
+    const busy = isRunning || isTranslating || isReadingPdfText;
     // Keep the active target selectable even when a saved language list omits it.
     const languageOptions = targetLanguages.includes(selectedLanguage)
         ? targetLanguages : [selectedLanguage, ...targetLanguages];
+    const emptyState = (
+        <div className="markdown-empty-state" style={mode === 'source' ? { height: 'auto', minHeight: 0 } : undefined}>
+            <FileText size={36} />
+            <p>{emptyMessage}</p>
+            {hasPdf && !markdown && !needsOcr && !isRunning && (
+                <button className="primary" onClick={onUsePdfText} disabled={busy || isLoadingPdf}>
+                    <FileText size={16} />
+                    {messages.usePdfText}
+                </button>
+            )}
+            {hasPdf && (needsOcr || isRunning) && (
+                <button className="primary" onClick={onRunOcr} disabled={busy}>
+                    <RefreshCw size={16} className={isRunning ? 'spinning' : ''} />
+                    {messages.runOcr}
+                </button>
+            )}
+        </div>
+    );
     const viewerStyle = {
         '--markdown-document-font-size': `${0.95 * (fontScale / 100)}rem`,
         '--markdown-editor-font-size': `${0.88 * (fontScale / 100)}rem`,
@@ -262,14 +285,17 @@ export default function MarkdownViewer({
                 onMouseDown={handleBodyMouseDown}
             >
                 {mode === 'source' ? (
-                    <textarea
-                        className="markdown-source-editor"
-                        style={editorStyle}
-                        value={markdown}
-                        onInput={e => onChange(e.target.value)}
-                        placeholder={emptyMessage}
-                        readOnly={busy}
-                    />
+                    <>
+                        {hasPdf && !markdown && emptyState}
+                        <textarea
+                            className="markdown-source-editor"
+                            style={editorStyle}
+                            value={markdown}
+                            onInput={e => onChange(e.target.value)}
+                            placeholder={emptyMessage}
+                            readOnly={busy}
+                        />
+                    </>
                 ) : mode === 'translation' && hasMarkdown ? (
                     translatedMarkdown ? (
                         <div
@@ -324,16 +350,7 @@ export default function MarkdownViewer({
                         dangerouslySetInnerHTML={{ __html: html }}
                     />
                 ) : (
-                    <div className="markdown-empty-state">
-                        <FileText size={36} />
-                        <p>{emptyMessage}</p>
-                        {hasPdf && (
-                            <button className="primary" onClick={onRunOcr} disabled={isRunning}>
-                                <RefreshCw size={16} className={isRunning ? 'spinning' : ''} />
-                                {messages.runOcr}
-                            </button>
-                        )}
-                    </div>
+                    emptyState
                 )}
             </div>
         </div>

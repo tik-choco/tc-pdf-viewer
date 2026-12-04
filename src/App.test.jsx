@@ -12,7 +12,8 @@ import PdfViewer from './components/PdfViewer';
 import Tooltip from './components/Tooltip';
 import { SettingsPanel } from './components/sidebar/SettingsPanel';
 import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
-import { getPdfList, loadPdf, savePdf } from './services/storage';
+import { getOcrMarkdown, getPdfList, loadPdf, saveOcrMarkdown, savePdf } from './services/storage';
+import { extractText } from './services/pdf';
 import { viewerMessages } from './i18n/viewer';
 
 vi.mock('./services/ai', async () => {
@@ -26,7 +27,7 @@ vi.mock('./components/sidebar/FileBrowser', () => ({ FileBrowser: () => null }))
 vi.mock('./components/sidebar/SettingsPanel', () => ({ SettingsPanel: () => null }));
 vi.mock('./components/PdfViewer', () => ({ default: () => null }));
 vi.mock('./services/pdf', () => ({
-    extractText: async () => 'Fixture document text',
+    extractText: vi.fn(async () => 'Fixture document text'),
     getPdfPageCount: async () => 1,
     renderPdfPagesToImages: async () => ['page'],
 }));
@@ -37,7 +38,8 @@ vi.mock('./services/storage', () => ({
     migrateMarkdownIndexesToCid: async () => {},
     loadPdf: vi.fn(async () => new Uint8Array([1])),
     loadChatMessages: async () => [],
-    getOcrMarkdown: async name => name === 'fixture.pdf' ? 'Saved source text' : null,
+    getOcrMarkdown: vi.fn(async name => name === 'fixture.pdf' ? 'Saved source text' : null),
+    saveOcrMarkdown: vi.fn(),
     getTranslatedMarkdown: async () => null,
     getOcrMarkdownIndexSnapshot: () => ({ 'fixture.pdf': { summary: 'Saved summary' } }),
     getTranslatedMarkdownIndexSnapshot: () => ({}),
@@ -302,4 +304,42 @@ test.each(['ja', 'zh-CN', 'zh-TW'])('%s renders localized view controls', async 
     const chatLabel = app.find(node => node.props.className === 'chat-toggle-text');
     expect(split?.props.children).toBe(messages.splitView);
     expect(chatLabel?.props.children).toBe(messages.aiChat);
+});
+
+
+test('creates, saves and reopens literal PDF text without a provider and preserves saved Markdown', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('External requests blocked'); }));
+    vi.stubGlobal('CustomEvent', Event);
+    const text = '# Page one\n\nPage two with *literal* text';
+    const escaped = '\\# Page one\n\nPage two with \\*literal\\* text';
+    const selectPdf = name => act(() => app.find(node => node.type === Sidebar).props.onSelectPdf(name));
+    const markdown = () => app.find(node => node.type === MarkdownViewer).props;
+
+    await act(() => render(<AppEffects />, container));
+    await selectPdf('selectable.pdf');
+    await act(() => app.find(node => node.props.title === 'Markdown view').props.onClick());
+    await vi.waitFor(() => expect(markdown().isLoadingPdf).toBe(false));
+    extractText.mockResolvedValueOnce(text);
+    await act(() => markdown().onUsePdfText());
+
+    expect(extractText).toHaveBeenCalledExactlyOnceWith(new Uint8Array([1]), Infinity, { plainText: true });
+    expect(markdown().markdown).toBe(escaped);
+    await act(() => markdown().onSave());
+    expect(saveOcrMarkdown).toHaveBeenCalledExactlyOnceWith('selectable.pdf', escaped);
+
+    await selectPdf('scanned.pdf');
+    await vi.waitFor(() => expect(markdown().isLoadingPdf).toBe(false));
+    extractText.mockResolvedValueOnce('');
+    await act(() => markdown().onUsePdfText());
+    expect(markdown().pdfTextStatus).toBe('empty');
+    expect(markdown().markdown).toBe('');
+
+    getOcrMarkdown.mockResolvedValueOnce(escaped);
+    await selectPdf('selectable.pdf');
+    await vi.waitFor(() => expect(markdown().isLoadingPdf).toBe(false));
+    await act(() => markdown().onUsePdfText());
+    expect(markdown().markdown).toBe(escaped);
+    expect(extractText).toHaveBeenCalledTimes(2);
+    expect(ocrImagesToMarkdown).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
 });

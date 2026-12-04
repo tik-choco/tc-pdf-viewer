@@ -6,24 +6,29 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
-export async function extractText(pdfBuffer, maxPages = 10) {
+export async function extractText(pdfBuffer, maxPages = 10, { plainText = false } = {}) {
+  let loadingTask;
   try {
-    const loadingTask = pdfjs.getDocument(getPdfDocumentParams(pdfBuffer));
+    loadingTask = pdfjs.getDocument(getPdfDocumentParams(pdfBuffer));
     const pdf = await loadingTask.promise;
-    let fullText = '';
-    
+    const pages = [];
     const pageCount = Math.min(pdf.numPages, maxPages);
     for (let i = 1; i <= pageCount; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        const pageText = textContent.items.map(item => item.str).join(' ');
-        fullText += `\n--- Page ${i} ---\n${pageText}\n`;
+      const page = await pdf.getPage(i);
+      const { items } = await page.getTextContent();
+      if (plainText) {
+        const text = items.map(item => (item.str ?? '') + (item.hasEOL ? '\n' : '')).join('').trim();
+        if (text) pages.push(text);
+      } else {
+        pages.push(`--- Page ${i} ---\n${items.map(item => item.str).join(' ')}`);
+      }
     }
-    
-    return fullText.trim();
+    return pages.join('\n\n').trim();
   } catch (err) {
     console.error('Text extraction failed:', err);
     return '';
+  } finally {
+    await loadingTask?.destroy();
   }
 }
 

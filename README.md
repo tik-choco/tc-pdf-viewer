@@ -15,7 +15,7 @@ Read PDFs in your browser. With AI configured, you can get explanations and tran
 1. [Open the live demo](https://tik-choco.github.io/tc-pdf-viewer/).
 2. In the sidebar, select **Open a PDF** to choose a file, or select **Try a sample PDF**.
 3. To use AI features, open **AI settings** from the sidebar gear icon, configure a provider, and choose a model for each feature you want to use.
-4. With a PDF open, select **Markdown**, then select **Run OCR** to extract the PDF text and create Markdown.
+4. With a PDF open, select **Markdown**, then select **Use PDF Text** to create editable Markdown from selectable text. For scanned pages, select **Run OCR**.
 
 ## 简体中文
 
