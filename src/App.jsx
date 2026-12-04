@@ -1489,6 +1489,9 @@ export function App() {
                 <MarkdownViewer
                   locale={currentAiSettings.locale}
                   fileName={currentPdfName}
+                  currentPdfCid={pdfs.find(file => file.name === currentPdfName)?.cid}
+                  ocrSource={ocrMarkdownIndex[currentPdfName]}
+                  translationSources={translatedMarkdownIndex[currentPdfName]}
                   markdown={ocrMarkdown}
                   onChange={value => {
                     ocrEditedRef.current = true;

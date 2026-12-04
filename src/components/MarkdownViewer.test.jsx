@@ -9,6 +9,7 @@ const scaleKey = 'tc-pdf-markdown-font-scale';
 
 function findNode(node, matches) {
     if (node?.props && matches(node)) return node;
+    if (node?.type?.name === 'SourceBadge') return findNode(node.type(node.props), matches);
     for (const child of toChildArray(node?.props?.children)) {
         const control = findNode(child, matches);
         if (control) return control;
@@ -42,6 +43,51 @@ function mountViewer(preferences) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+test.each(['en', 'ja', 'zh-CN', 'zh-TW'])('%s regenerates stale OCR Markdown', async (locale) => {
+    const viewer = mountViewer(new Map());
+    const onRunOcr = vi.fn();
+    const props = {
+        locale, hasPdf: true, isLoadingPdf: false, onRunOcr, currentPdfCid: 'current-pdf',
+        ocrSource: { cid: 'markdown', sourcePdfCid: 'previous-pdf' },
+    };
+    const action = () => viewer.find(node => node.type === 'button' && node.props.children === viewerMessages(locale).regenerateSource);
+
+    await viewer.render(undefined, props);
+    expect(action().props.disabled).toBe(false);
+    await act(() => action().props.onClick());
+    expect(onRunOcr).toHaveBeenCalledTimes(1);
+
+    await viewer.render(undefined, { ...props, isRunning: true });
+    expect(action().props.disabled).toBe(true);
+
+    await viewer.render(undefined, { ...props, currentPdfCid: 'previous-pdf' });
+    expect(action()).toBeUndefined();
+
+    await viewer.render(undefined, { ...props, ocrSource: { cid: 'markdown' } });
+    expect(action()).toBeUndefined();
+    await viewer.unmount();
+});
+
+test('regenerates a stale translation from current Markdown', async () => {
+    const viewer = mountViewer(new Map());
+    const onTranslate = vi.fn();
+    const props = {
+        locale: 'en', onTranslate, targetLanguage: '日本語', currentPdfCid: 'current-pdf',
+        ocrSource: { cid: 'markdown', sourcePdfCid: 'current-pdf' },
+        translationSources: { 日本語: { cid: 'translation', sourcePdfCid: 'previous-pdf' } },
+    };
+    const action = () => viewer.find(node => node.type === 'button' && node.props.children === 'Regenerate');
+
+    await viewer.render(undefined, props);
+    expect(action().props.disabled).toBe(false);
+    await act(() => action().props.onClick());
+    expect(onTranslate).toHaveBeenCalledWith('日本語', { force: true });
+
+    await viewer.render(undefined, { ...props, ocrSource: { cid: 'markdown', sourcePdfCid: 'previous-pdf' } });
+    expect(action().props.disabled).toBe(true);
+    await viewer.unmount();
+});
 
 test('restores the Markdown text size and view mode after remounting', async () => {
     const viewer = mountViewer(new Map());

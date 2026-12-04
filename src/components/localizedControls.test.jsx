@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { expect, test, vi } from 'vitest';
 import { useRef, useState } from 'preact/hooks';
 import { viewerMessages } from '../i18n/viewer';
@@ -28,7 +29,7 @@ function* elements(node) {
     } else if (node?.props) {
         if (node.type?.name === 'SourceBadge' || node.type?.name === 'FolderGroup') {
             yield* elements(node.type(node.props));
-        } else if (typeof node.type === 'string') {
+        } else if (node.type === Fragment || typeof node.type === 'string') {
             yield node;
             yield* elements(node.props.children);
         }

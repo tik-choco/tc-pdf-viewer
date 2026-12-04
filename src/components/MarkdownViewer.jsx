@@ -27,15 +27,20 @@ function savePreference(key, value) {
     }
 }
 
-function SourceBadge({ entry, currentPdfCid, messages }) {
+function SourceBadge({ entry, currentPdfCid, messages, onRegenerate, disabled }) {
     const freshness = getSourceFreshness(entry, currentPdfCid);
     if (!freshness) return null;
     const stale = freshness === 'stale';
     const label = stale ? messages.sourceStale : messages.sourceUnknown;
     const detail = stale ? messages.sourceStaleDetail : messages.sourceUnknownDetail;
-    return <span className={`source-freshness ${freshness}`} title={detail}>
-        {label}
-    </span>;
+    return <>
+        <span className={`source-freshness ${freshness}`} title={detail}>{label}</span>
+        {stale && onRegenerate && (
+            <button type="button" className="toolbar-text-btn" onClick={onRegenerate} disabled={disabled} title={detail}>
+                {messages.regenerateSource}
+            </button>
+        )}
+    </>;
 }
 
 export default function MarkdownViewer({
@@ -244,7 +249,13 @@ export default function MarkdownViewer({
                         {isTranslating ? <RefreshCw size={15} className="spinning" /> : <Languages size={15} />}
                         Translate
                     </button>
-                    <SourceBadge entry={translationSources?.[selectedLanguage]} currentPdfCid={currentPdfCid} messages={messages} />
+                    <SourceBadge
+                        entry={translationSources?.[selectedLanguage]}
+                        currentPdfCid={currentPdfCid}
+                        messages={messages}
+                        onRegenerate={onTranslate && handleRegenerateTranslation}
+                        disabled={!markdown || busy || getSourceFreshness(ocrSource, currentPdfCid) === 'stale'}
+                    />
                     <button
                         className="toolbar-btn"
                         onClick={handleRegenerateTranslation}
@@ -258,7 +269,13 @@ export default function MarkdownViewer({
                         <RefreshCw size={15} className={isRunning ? 'spinning' : ''} />
                         OCR
                     </button>
-                    <SourceBadge entry={ocrSource} currentPdfCid={currentPdfCid} messages={messages} />
+                    <SourceBadge
+                        entry={ocrSource}
+                        currentPdfCid={currentPdfCid}
+                        messages={messages}
+                        onRegenerate={onRunOcr}
+                        disabled={!hasPdf || busy || isLoadingPdf}
+                    />
                     <button className="toolbar-btn" onClick={onSave} disabled={!markdown || busy} title="Save">
                         <Save size={15} />
                     </button>
