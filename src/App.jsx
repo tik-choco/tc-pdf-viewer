@@ -123,6 +123,7 @@ export function App() {
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const [documentViewMode, setDocumentViewMode] = useState('pdf');
+  const [showSampleMarkdownPrompt, setShowSampleMarkdownPrompt] = useState(false);
   const [ocrMarkdown, setOcrMarkdown] = useState('');
   const [ocrStatus, setOcrStatus] = useState('');
   const [ocrError, setOcrError] = useState('');
@@ -872,8 +873,9 @@ export function App() {
     };
   }, [isResizingSidebar, isResizingChat]);
 
-  const handleSelectPdf = async (name, language = lastLang, resume = false) => {
+  const handleSelectPdf = async (name, language = lastLang, resume = false, offerMarkdown = false) => {
     const requestId = ++pdfTextRequestRef.current;
+    setShowSampleMarkdownPrompt(offerMarkdown);
     ocrEditedRef.current = false;
     ocrEditRevisionRef.current += 1;
     setIsPdfMasking(true);
@@ -925,22 +927,23 @@ export function App() {
     }
   };
 
-  const importPdfs = async (files, folder) => {
+  const importPdfs = async (files, folder, offerMarkdown = false) => {
     for (const file of files) {
       await savePdf(file.name, new Uint8Array(await file.arrayBuffer()), folder);
     }
     setPdfs(await loadPdfList());
-    await handleSelectPdf(files[0].name);
+    await handleSelectPdf(files[0].name, lastLang, false, offerMarkdown);
   };
 
   const handleOpenPdf = () => emptyPdfInputRef.current.click();
   const handleTrySamplePdf = () => openFromEmptyState();
 
   const openFromEmptyState = async (file) => {
+    const isSample = !file;
     setInvalidPdfDrop(false);
     setIsOpeningPdf(true);
     try {
-      if (!file) {
+      if (isSample) {
         const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
         if (!response.ok) throw new Error('Could not load sample PDF');
         const blob = await response.blob();
@@ -952,7 +955,7 @@ export function App() {
         file = new File([blob], name, { type: 'application/pdf' });
       }
       setDocumentViewMode('pdf');
-      await importPdfs([file]);
+      await importPdfs([file], undefined, isSample);
     } catch (error) {
       console.error('PDF import failed:', error);
       setPdfLoadFailed(true);
@@ -1180,6 +1183,13 @@ export function App() {
     ocrEditRevisionRef.current += 1;
     setOcrError('');
     setOcrMarkdown(markdown);
+  };
+
+  const createSampleMarkdown = () => {
+    setShowSampleMarkdownPrompt(false);
+    setMarkdownModeRequest(current => ({ mode: 'source', id: (current?.id ?? 0) + 1 }));
+    setDocumentViewMode('markdown');
+    return usePdfText();
   };
 
   const runOcrToMarkdown = async () => {
@@ -1431,6 +1441,18 @@ export function App() {
           <div className="ai-setup-notice">
             <span role="status">{aiCopy.noModel}</span>
             <button type="button" className="secondary-action" onClick={openAiSettings}>{aiCopy.settingsTitle}</button>
+          </div>
+        )}
+
+        {showSampleMarkdownPrompt && pdfData && !ocrMarkdown && documentViewMode === 'pdf' && (
+          <div className="sample-markdown-prompt">
+            <span role="status">{messages.sampleMarkdownPrompt}</span>
+            <button type="button" className="primary" disabled={isPdfMasking || isCurrentOcrBusy || pdfTextStatus === 'loading'} onClick={createSampleMarkdown}>
+              {messages.usePdfText}
+            </button>
+            <button type="button" className="secondary-action" onClick={() => setShowSampleMarkdownPrompt(false)}>
+              {messages.dismissSampleMarkdownPrompt}
+            </button>
           </div>
         )}
 

@@ -862,12 +862,18 @@ button:not(:disabled):active {
   min-width: 0;
 }
 
-.ai-setup-notice {
+.ai-setup-notice,
+.sample-markdown-prompt {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
+}
+
+.sample-markdown-prompt {
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .viewer-and-chat {

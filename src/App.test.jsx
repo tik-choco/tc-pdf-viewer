@@ -123,6 +123,17 @@ test('opens the sample PDF and completes onboarding from the welcome step', asyn
     expect(onboarding).toEqual([]);
     expect(savePdf).toHaveBeenCalledWith('Sample.pdf', new Uint8Array([1]), undefined);
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample.pdf');
+
+    const copy = viewerMessages('zh-CN');
+    const useText = () => app.find(node => node.type === 'button' && node.props.children === copy.usePdfText);
+    await vi.waitFor(() => expect(useText()?.props.disabled).toBe(false));
+    extractText.mockResolvedValueOnce('Sample text');
+    await act(() => useText().props.onClick());
+    const editor = app.find(node => node.type === MarkdownViewer);
+    expect(editor.props.markdown).toBe('Sample text');
+    expect(editor.props.modeRequest.mode).toBe('source');
+    expect(useText()).toBeUndefined();
+    expect(loadSample).toHaveBeenCalledTimes(1);
 });
 
 test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('%s opens a PDF from the empty chat panel', async locale => {
@@ -162,6 +173,11 @@ test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('%s opens a PDF from the empty chat pa
         }
 
         expect(savePdf).toHaveBeenCalledWith(method === 'sample' ? 'Sample.pdf' : 'fixture.pdf', new Uint8Array([1]), undefined);
+        const dismiss = () => app.find(node => node.type === 'button' && node.props.children === copy.dismissSampleMarkdownPrompt);
+        if (method === 'sample') {
+            await act(() => dismiss().props.onClick());
+        }
+        expect(dismiss()).toBeUndefined();
         expect(guidance()).toBeUndefined();
         await vi.waitFor(() => expect(button(copy.chatStarterSummary)).toBeDefined());
         expect(button(copy.chatStarterKeyPoints)).toBeDefined();
