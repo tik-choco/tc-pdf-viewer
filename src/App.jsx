@@ -25,6 +25,7 @@ import { shouldShowOnboarding, markOnboardingDone, subscribeOnboardingRequests }
 import { readShared, subscribeShared } from './services/sharedBus';
 import { importFromHandoffInbox, inboxTopic as pdfHandoffInboxTopic } from './services/storageHandoffInbox';
 import { APPLIED_EVENT, writeTracked } from './lib/vault/tracking.js';
+import { isPdfFile } from './utils/pdfFile';
 
 const PREFETCH_CONCURRENCY = 3;
 const AI_JOB_RETENTION_MS = 8000;
@@ -969,7 +970,7 @@ export function App() {
     setIsDraggingPdf(false);
     const file = event.dataTransfer.files[0];
     if (!file || isOpeningPdf) return;
-    if (file.type !== 'application/pdf') {
+    if (!isPdfFile(file)) {
       setInvalidPdfDrop(true);
       return;
     }

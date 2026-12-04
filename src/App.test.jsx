@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -6,6 +7,8 @@ import { Onboarding } from './components/Onboarding';
 import { isOnboardingDone } from './services/onboarding';
 import { chatAi, ocrImagesToMarkdown, translateMarkdown, translateText } from './services/ai';
 import Sidebar from './components/Sidebar';
+import { FileBrowser } from './components/sidebar/FileBrowser';
+import { DEFAULT_FOLDER } from './components/sidebar/sidebarUtils';
 import Chat from './components/Chat';
 import MarkdownViewer from './components/MarkdownViewer';
 import PdfViewer from './components/PdfViewer';
@@ -24,7 +27,6 @@ vi.mock('./services/ai', async () => {
         chatAi: vi.fn(), ocrImagesToMarkdown: vi.fn(), translateMarkdown: vi.fn(), translateText: vi.fn(),
     };
 });
-vi.mock('./components/sidebar/FileBrowser', () => ({ FileBrowser: () => null }));
 vi.mock('./components/sidebar/SettingsPanel', () => ({ SettingsPanel: () => null }));
 vi.mock('./components/PdfViewer', () => ({ default: () => null }));
 vi.mock('./services/pdf', () => ({
@@ -65,15 +67,23 @@ function* elements(node) {
     }
 }
 
-let app, chat, sidebar, onboarding;
+let app, chat, sidebar, onboarding, fileBrowser;
 
-function AppEffects() {
+function AppEffects({ captureFileBrowser = false }) {
     app = [...elements(App())];
     chat = [...elements(Chat(app.find(node => node.type === Chat).props))];
     sidebar = [...elements(Sidebar(app.find(node => node.type === Sidebar).props))];
     const onboardingNode = app.find(node => node.type === Onboarding);
     onboarding = [];
+    if (captureFileBrowser) {
+        return <FileBrowserControls {...sidebar.find(node => node.type === FileBrowser).props} />;
+    }
     return onboardingNode ? <OnboardingControls {...onboardingNode.props} /> : null;
+}
+
+function FileBrowserControls(props) {
+    fileBrowser = [...elements(FileBrowser(props))];
+    return null;
 }
 
 function OnboardingControls(props) {
@@ -211,32 +221,50 @@ test('keeps the welcome step available until a local PDF is selected', async () 
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe(pdf.name);
 });
 
-test('opens a PDF dropped on the empty viewer and rejects other file types', async () => {
+test.each(['main viewer', 'sidebar'])('%s opens a PDF without a MIME type and rejects text files', async area => {
     saveAiSettings({ locale: 'ja' });
-    await act(() => render(<AppEffects />, container));
-    const viewer = () => app.find(node => node.props.className?.includes('pdf-start') && node.props.onDrop);
+    const inSidebar = area === 'sidebar';
+    const showAlert = vi.fn();
+    vi.stubGlobal('alert', showAlert);
+    Object.assign(document, { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    await act(() => render(<AppEffects captureFileBrowser={inSidebar} />, container));
+    const targetClass = inSidebar ? 'file-section' : 'pdf-start';
+    const target = () => (inSidebar ? fileBrowser : app).find(node => node.props.className?.includes(targetClass) && node.props.onDrop);
     const dragEvent = (type, files) => Object.assign(new Event(type, { cancelable: true }), {
         dataTransfer: { types: ['Files'], files },
     });
 
-    const textFile = new File(['text'], 'fake.pdf', { type: 'text/plain' });
+    const textFile = new File(['text'], 'notes.txt', { type: 'text/plain' });
     const dragOver = dragEvent('dragover', []);
-    await act(() => viewer().props.onDragOver(dragOver));
+    await act(() => target().props.onDragOver(dragOver));
     expect(dragOver.defaultPrevented).toBe(true);
-    expect(viewer().props.className).toContain('drag-active');
+    if (inSidebar) {
+        expect(dragOver.dataTransfer.dropEffect).toBe('copy');
+    } else {
+        expect(target().props.className).toContain('drag-active');
+    }
 
     const invalidDrop = dragEvent('drop', [textFile]);
-    await act(() => viewer().props.onDrop(invalidDrop));
+    await act(() => target().props.onDrop(invalidDrop));
     expect(invalidDrop.defaultPrevented).toBe(true);
-    expect(viewer().props.className).not.toContain('drag-active');
     expect(savePdf).not.toHaveBeenCalled();
-    expect([...elements(viewer())].find(node => node.props.role === 'alert').props.children)
-        .toBe(viewerMessages('ja').invalidPdfDrop);
+    if (inSidebar) {
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^PDFファイルをドロップしてください。$/));
+    } else {
+        expect(target().props.className).not.toContain('drag-active');
+        expect([...elements(target())].find(node => node.props.role === 'alert').props.children)
+            .toBe(viewerMessages('ja').invalidPdfDrop);
+    }
 
-    const pdf = new File([new Uint8Array([1])], 'fixture.pdf', { type: 'application/pdf' });
-    await act(() => viewer().props.onDrop(dragEvent('drop', [pdf])));
-    expect(savePdf).toHaveBeenCalledWith(pdf.name, new Uint8Array([1]), undefined);
-    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe(pdf.name);
+    const bytes = new Uint8Array(readFileSync(new URL('../public/sample.pdf', import.meta.url)));
+    const pdf = new File([bytes], 'sample.PDF');
+    expect(pdf.type).toBe('');
+    loadPdf.mockResolvedValueOnce(bytes);
+    await act(() => target().props.onDrop(dragEvent('drop', [pdf])));
+    expect(savePdf).toHaveBeenCalledWith(pdf.name, bytes, inSidebar ? DEFAULT_FOLDER : undefined);
+    const opened = app.find(node => node.type === PdfViewer);
+    expect(opened.props.fileName).toBe(pdf.name);
+    expect(opened.props.pdfData).toEqual(bytes);
     expect(localStorage.getItem('mist_last_pdf')).toBe(pdf.name);
 });
 

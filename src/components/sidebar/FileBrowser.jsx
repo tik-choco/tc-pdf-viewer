@@ -18,6 +18,7 @@ import {
     reorderFile,
 } from './sidebarUtils';
 import { viewerMessages } from '../../i18n/viewer';
+import { isPdfFile } from '../../utils/pdfFile';
 import { createZip, sanitizeZipSegment } from '../../utils/zip';
 
 export function FileBrowser({
@@ -74,10 +75,6 @@ export function FileBrowser({
     const loadFiles = async () => {
         setPdfs(await getPdfList());
     };
-
-    const isPdfFile = (file) => (
-        file?.type === 'application/pdf' || file?.name?.toLowerCase().endsWith('.pdf')
-    );
 
     const hasExternalFiles = (event) => (
         event.dataTransfer.files?.length > 0 || Array.from(event.dataTransfer.types).includes('Files')
