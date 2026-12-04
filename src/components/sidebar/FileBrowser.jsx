@@ -364,7 +364,7 @@ export function FileBrowser({
 
             <div className="file-bottom-bar">
                 <button className="new-folder-top-btn" onClick={() => setIsAddingFolder(true)} style={{ width: '100%' }}>
-                    <FolderPlus size={14} /> <span>新規フォルダ</span>
+                    <FolderPlus size={14} /> <span>{messages.newFolder}</span>
                 </button>
             </div>
 

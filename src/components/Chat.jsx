@@ -10,7 +10,7 @@ import { APPLIED_EVENT } from '../lib/vault/tracking.js';
 const STICK_THRESHOLD_PX = 32;
 
 export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText, currentPdfName, hasPdf, pdfContent, ocrMarkdown, onResizerMouseDown, isResizing }) {
-    const { copy, sendMessage, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
+    const { copy, sendMessage, chatEmptyPrompt, chatStarterSummary, chatStarterKeyPoints } = viewerMessages(locale);
     const [messages, setMessages] = useState([]);
     const [historyPdfName, setHistoryPdfName] = useState(null);
     const [input, setInput] = useState('');
@@ -147,7 +147,7 @@ export default function Chat({ requireAiModel, isOpen, locale, lastExplainedText
                 {messages.length === 0 && (
                     <div className="chat-welcome">
                         <Bot size={32} />
-                        <p>ドキュメントについて質問できます！</p>
+                        <p>{chatEmptyPrompt}</p>
                         {hasPdf && historyPdfName === currentPdfName && [chatStarterSummary, chatStarterKeyPoints].map(prompt => (
                             <button key={prompt} type="button" className="secondary-action" onClick={() => handleSend(prompt)}>
                                 {prompt}

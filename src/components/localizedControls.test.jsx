@@ -4,6 +4,7 @@ import { chatAi } from '../services/ai';
 import { saveChatMessages } from '../services/storage';
 import Chat from './Chat';
 import MarkdownViewer from './MarkdownViewer';
+import { FileBrowser } from './sidebar/FileBrowser';
 
 vi.mock('../services/ai', () => ({ chatAi: vi.fn() }));
 vi.mock('../services/storage', () => ({
@@ -32,6 +33,22 @@ function* elements(node) {
         }
     }
 }
+
+test.each([
+    ['ja', '新規フォルダ', 'ドキュメントについて質問できます！'],
+    ['en', 'New folder', 'You can ask questions about this document!'],
+    ['zh-CN', '新建文件夹', '你可以就这份文档提问！'],
+    ['zh-TW', '新增資料夾', '你可以針對這份文件提問！'],
+])('%s localizes the new-folder button and empty-chat prompt', (locale, newFolder, chatPrompt) => {
+    const button = [...elements(FileBrowser({ locale, pdfs: [], customFolders: [] }))]
+        .find(node => node.props.className === 'new-folder-top-btn');
+    expect([...elements(button)].find(node => node.type === 'span')?.props.children).toBe(newFolder);
+
+    vi.mocked(useState).mockReturnValueOnce([[], vi.fn()]);
+    const welcome = [...elements(Chat({ locale, isOpen: true }))]
+        .find(node => node.props.className === 'chat-welcome');
+    expect([...elements(welcome)].find(node => node.type === 'p')?.props.children).toBe(chatPrompt);
+});
 
 test.each([
     ['ja', 'コピー', 'PDF更新あり', '比較情報なし'],
