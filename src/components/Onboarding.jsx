@@ -24,28 +24,24 @@ const WELCOME = {
     ja: {
         language: '日本語',
         title: 'TC PDF Viewer へようこそ！',
-        description: 'PDFを読み込んで、OCRでMarkdown化、翻訳、AIチャットでの質問までできるビューアです。',
         start: 'はじめる',
         close: '閉じる',
     },
     en: {
         language: 'English',
         title: 'Welcome to TC PDF Viewer!',
-        description: 'Open PDFs, convert them to Markdown with OCR, translate them, and ask questions about them in chat.',
         start: 'Get started',
         close: 'Close',
     },
     'zh-CN': {
         language: '简体中文',
         title: '欢迎使用 TC PDF Viewer！',
-        description: '打开 PDF，使用 OCR 将其转换为 Markdown，翻译内容，还可以在聊天中提问。',
         start: '开始',
         close: '关闭',
     },
     'zh-TW': {
         language: '繁體中文',
         title: '歡迎使用 TC PDF Viewer！',
-        description: '開啟 PDF，使用 OCR 將其轉換成 Markdown、翻譯內容，還可以在聊天中提問。',
         start: '開始',
         close: '關閉',
     },
@@ -150,8 +146,8 @@ export function Onboarding({ onClose, onTrySamplePdf, locale }) {
                                 </button>
                             ))}
                         </div>
-                        <p>{welcome.description}</p>
-                        <p>{messages.onboardingOptionalSetup}</p>
+                        <p>{messages.onboardingReadPdf}</p>
+                        <p>{messages.onboardingAiSetup}</p>
                     </div>
                 )}
 
