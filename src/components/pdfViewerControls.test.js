@@ -24,7 +24,7 @@ describe('PDF zoom steps', () => {
 
 describe('PDF keyboard shortcuts', () => {
     function press(key, options) {
-        const actions = { zoomIn: vi.fn(), zoomOut: vi.fn(), resetZoom: vi.fn(), movePage: vi.fn(() => true) };
+        const actions = { zoomIn: vi.fn(), zoomOut: vi.fn(), resetZoom: vi.fn(), fitWidth: vi.fn(), movePage: vi.fn(() => true) };
         const event = { key, preventDefault: vi.fn(), ...options };
         handlePdfViewerKeyDown(event, actions);
         return { actions, event };
@@ -35,6 +35,7 @@ describe('PDF keyboard shortcuts', () => {
         ['=', { metaKey: true }, 'zoomIn', []],
         ['-', { metaKey: true }, 'zoomOut', []],
         ['0', { ctrlKey: true }, 'resetZoom', []],
+        ['f', {}, 'fitWidth', []],
         ['PageUp', {}, 'movePage', [-1]],
         ['PageDown', {}, 'movePage', [1]],
     ])('handles %s', (key, options, action, args) => {

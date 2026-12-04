@@ -16,7 +16,7 @@ export function prevZoom(scale) {
     return MIN_ZOOM;
 }
 
-export function handlePdfViewerKeyDown(event, { zoomIn, zoomOut, resetZoom, movePage }) {
+export function handlePdfViewerKeyDown(event, { zoomIn, zoomOut, resetZoom, fitWidth, movePage }) {
     const { target, key, ctrlKey, metaKey, altKey, shiftKey } = event;
     if (event.defaultPrevented || event.isComposing || altKey ||
         target?.closest?.('input, textarea, select') || target?.isContentEditable) return;
@@ -26,6 +26,8 @@ export function handlePdfViewerKeyDown(event, { zoomIn, zoomOut, resetZoom, move
         else if (key === '-') zoomOut();
         else if (key === '0') resetZoom();
         else return;
+    } else if (!shiftKey && key === 'f') {
+        fitWidth();
     } else if (!shiftKey && (key === 'PageUp' || key === 'PageDown')) {
         if (!movePage(key === 'PageUp' ? -1 : 1)) return;
     } else {

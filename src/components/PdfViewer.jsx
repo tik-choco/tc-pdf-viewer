@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'preact/hooks'
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { Document, Page, pdfjs } from 'react-pdf';
-import { Download, ZoomIn as ZoomInIcon, ZoomOut as ZoomOutIcon, MoveHorizontal } from 'lucide-preact';
+import { Download, ZoomIn as ZoomInIcon, ZoomOut as ZoomOutIcon, MoveHorizontal, ChevronUp, ChevronDown } from 'lucide-preact';
 import { pdfJsAssetUrls } from '../services/pdfAssets';
 import { viewerMessages } from '../i18n/viewer.js';
 import { MIN_ZOOM, MAX_ZOOM, nextZoom, prevZoom, handlePdfViewerKeyDown } from './pdfViewerControls.js';
@@ -281,6 +281,20 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
         setFitWidth(true);
     }, []);
 
+    const movePage = useCallback((offset) => {
+        const container = scrollContainerRef.current;
+        if (!container?.querySelector('[data-page-number]')) return false;
+        const pageNumber = viewedPage.current + offset;
+        const page = container.querySelector(`[data-page-number="${pageNumber}"]`);
+        if (page) {
+            pendingResume.current = null;
+            scrollToPage(page);
+            keyboardScrollTop.current = container.scrollTop;
+            saveViewedPage(pageNumber);
+        }
+        return true;
+    }, [scrollToPage, saveViewedPage]);
+
     useEffect(() => {
         if (!fileUrl) return;
 
@@ -291,24 +305,13 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
                 setFitWidth(false);
                 setScale(1);
             },
-            movePage: (offset) => {
-                const container = scrollContainerRef.current;
-                if (!container?.querySelector('[data-page-number]')) return false;
-                const pageNumber = viewedPage.current + offset;
-                const page = container.querySelector(`[data-page-number="${pageNumber}"]`);
-                if (page) {
-                    pendingResume.current = null;
-                    scrollToPage(page);
-                    keyboardScrollTop.current = container.scrollTop;
-                    saveViewedPage(pageNumber);
-                }
-                return true;
-            },
+            fitWidth: handleFitWidth,
+            movePage,
         });
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [fileUrl, handleZoomIn, handleZoomOut, scrollToPage, saveViewedPage]);
+    }, [fileUrl, handleZoomIn, handleZoomOut, handleFitWidth, movePage]);
 
     const handleMouseUp = useCallback(() => {
         setTimeout(() => {
@@ -353,17 +356,23 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, locale, storageKey 
                     )}
                 </div>
                 <div className="zoom-controls">
-                    <button className="toolbar-btn" onClick={handleZoomOut} title="縮小">
+                    <button className="toolbar-btn" onClick={handleZoomOut} title={messages.pdfZoomOut} aria-keyshortcuts="Control+- Meta+-">
                         <ZoomOutIcon size={16} />
                     </button>
                     <span className="zoom-display">{Math.round(scale * 100)}%</span>
-                    <button className="toolbar-btn" onClick={handleZoomIn} title="拡大">
+                    <button className="toolbar-btn" onClick={handleZoomIn} title={messages.pdfZoomIn} aria-keyshortcuts="Control+= Meta+= Control+plus Meta+plus">
                         <ZoomInIcon size={16} />
                     </button>
-                    <button className="toolbar-btn" onClick={handleFitWidth} title="幅に合わせる">
+                    <button className="toolbar-btn" onClick={handleFitWidth} title={messages.pdfFitWidth} aria-keyshortcuts="F">
                         <MoveHorizontal size={16} />
                     </button>
                     <div style={{ width: '1px', height: '16px', background: 'var(--border)', margin: '0 4px' }} />
+                    <button className="toolbar-btn" onClick={() => movePage(-1)} title={messages.pdfPreviousPage} aria-keyshortcuts="PageUp">
+                        <ChevronUp size={16} />
+                    </button>
+                    <button className="toolbar-btn" onClick={() => movePage(1)} title={messages.pdfNextPage} aria-keyshortcuts="PageDown">
+                        <ChevronDown size={16} />
+                    </button>
                     <button className="toolbar-btn" onClick={handleDownload} title="ダウンロード">
                         <Download size={16} />
                     </button>

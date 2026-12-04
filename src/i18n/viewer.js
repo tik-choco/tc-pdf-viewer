@@ -1,5 +1,10 @@
 export const VIEWER_MESSAGES = {
     en: {
+        pdfZoomIn: 'Zoom in (Ctrl/⌘ + plus or =)',
+        pdfZoomOut: 'Zoom out (Ctrl/⌘ + minus)',
+        pdfFitWidth: 'Fit width (F)',
+        pdfPreviousPage: 'Previous page (Page Up)',
+        pdfNextPage: 'Next page (Page Down)',
         jobSummary: 'Summary',
         jobTranslation: 'Translate',
         jobOcr: 'OCR',
@@ -59,6 +64,11 @@ export const VIEWER_MESSAGES = {
         sourceUnknownDetail: 'The source PDF information was not saved, so it cannot be compared with the current PDF.',
     },
     ja: {
+        pdfZoomIn: '拡大（Ctrl/⌘ + プラスまたは =）',
+        pdfZoomOut: '縮小（Ctrl/⌘ + マイナス）',
+        pdfFitWidth: '幅に合わせる（F）',
+        pdfPreviousPage: '前のページ（Page Up）',
+        pdfNextPage: '次のページ（Page Down）',
         jobSummary: '要約',
         jobTranslation: '翻訳',
         jobOcr: '文字認識',
@@ -118,6 +128,11 @@ export const VIEWER_MESSAGES = {
         sourceUnknownDetail: '元PDFの情報が保存されていないため、現在のPDFと比較できません。',
     },
     'zh-CN': {
+        pdfZoomIn: '放大（Ctrl/⌘ + 加号或 =）',
+        pdfZoomOut: '缩小（Ctrl/⌘ + 减号）',
+        pdfFitWidth: '适合宽度（F）',
+        pdfPreviousPage: '上一页（Page Up）',
+        pdfNextPage: '下一页（Page Down）',
         jobSummary: '摘要',
         jobTranslation: '翻译',
         jobOcr: '文字识别',
@@ -177,6 +192,11 @@ export const VIEWER_MESSAGES = {
         sourceUnknownDetail: '未保存源 PDF 的信息，无法与当前 PDF 比较。',
     },
     'zh-TW': {
+        pdfZoomIn: '放大（Ctrl/⌘ + 加號或 =）',
+        pdfZoomOut: '縮小（Ctrl/⌘ + 減號）',
+        pdfFitWidth: '符合寬度（F）',
+        pdfPreviousPage: '上一頁（Page Up）',
+        pdfNextPage: '下一頁（Page Down）',
         jobSummary: '摘要',
         jobTranslation: '翻譯',
         jobOcr: '文字辨識',
