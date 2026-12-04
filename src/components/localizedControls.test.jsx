@@ -125,6 +125,45 @@ test.each([
     );
 });
 
+test.each([
+    ['ja', 'kono'],
+    ['zh-CN', 'zongjie'],
+])('%s confirms composed chat text before sending it', (locale, draft) => {
+    const confirmed = viewerMessages(locale).chatStarterSummary;
+    let input = draft;
+    const renderTextarea = () => {
+        vi.mocked(useState)
+            .mockReturnValueOnce([[], vi.fn()])
+            .mockReturnValueOnce([null, vi.fn()])
+            .mockReturnValueOnce([input, value => { input = value; }]);
+        return [...elements(Chat({ requireAiModel: () => true, isOpen: true, hasPdf: true, locale }))]
+            .find(node => node.type === 'textarea').props;
+    };
+    vi.mocked(chatAi).mockClear().mockResolvedValue('Fixture reply');
+
+    for (const modifiers of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+        const enter = { key: 'Enter', ...modifiers, preventDefault: vi.fn() };
+        renderTextarea().onKeyDown(enter);
+        expect(enter.preventDefault).not.toHaveBeenCalled();
+        expect(renderTextarea().value).toBe(draft);
+        expect(chatAi).not.toHaveBeenCalled();
+    }
+
+    renderTextarea().onInput({ target: { value: confirmed } });
+    const shiftEnter = { key: 'Enter', shiftKey: true, preventDefault: vi.fn() };
+    renderTextarea().onKeyDown(shiftEnter);
+    expect(shiftEnter.preventDefault).not.toHaveBeenCalled();
+    expect(chatAi).not.toHaveBeenCalled();
+
+    renderTextarea().onInput({ target: { value: `${confirmed}\n` } });
+    const enter = { key: 'Enter', preventDefault: vi.fn() };
+    renderTextarea().onKeyDown(enter);
+    expect(enter.preventDefault).toHaveBeenCalledOnce();
+    expect(chatAi).toHaveBeenCalledOnce();
+    expect(chatAi.mock.lastCall[0].at(-1)).toEqual({ role: 'user', content: `${confirmed}\n` });
+    expect(renderTextarea().value).toBe('');
+});
+
 test('stops a pending chat stream and can send another question', async () => {
     const state = [[], 'fixture.pdf', 'First question', false];
     const refs = [{ current: null }, { current: true }, { current: 0 }, { current: null }];

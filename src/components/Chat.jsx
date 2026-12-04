@@ -266,6 +266,8 @@ export default function Chat({ requireAiModel, showAiSetupNotice, onOpenAiSettin
                     value={input}
                     onInput={e => setInput(e.target.value)}
                     onKeyDown={e => {
+                        // Some browsers clear isComposing on the Enter that confirms a candidate.
+                        if (e.isComposing || e.keyCode === 229) return;
                         if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
                             handleSend(input);
