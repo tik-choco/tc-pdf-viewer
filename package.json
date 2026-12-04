@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run --configLoader runner src && node --experimental-vm-modules --test scripts/*.test.mjs",
+    "test": "node scripts/check-i18n.mjs && vitest run --configLoader runner src && node --experimental-vm-modules --test scripts/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
