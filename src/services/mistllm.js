@@ -10,8 +10,7 @@ let ready;
 
 function getOrCreateNode() {
     if (!node) {
-        const { signaling } = mistSignalingConfig();
-        node = new MistNode(readDeviceId(), { signaling: { ...signaling, mode: 'nostr' } });
+        node = new MistNode(readDeviceId(), mistSignalingConfig());
     }
     return node;
 }

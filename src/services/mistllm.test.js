@@ -9,7 +9,15 @@ vi.mock('@tik-choco/mistai', async importOriginal => {
 const state = vi.hoisted(() => ({ nodes: [] }));
 vi.mock('@tik-choco/mistlib-web', () => ({
   MistNode: class {
-    constructor(id) { this.id = id; this.joins = []; this.leaves = []; this.sent = []; this.initCount = 0; state.nodes.push(this); }
+    constructor(id, options) {
+      this.id = id;
+      this.options = options;
+      this.joins = [];
+      this.leaves = [];
+      this.sent = [];
+      this.initCount = 0;
+      state.nodes.push(this);
+    }
     async init() { this.initCount += 1; }
     onEvent(handler) { this.handler = handler; }
     async joinRoomAsync(room) { this.joins.push(room); }
@@ -43,6 +51,7 @@ describe('shared mist node', () => {
     expect(state.nodes).toHaveLength(1);
     const node = state.nodes[0];
     expect(node.id).toBe('shared-device');
+    expect(node.options.signaling.mode).toBe('nostr_auto');
     expect(node.initCount).toBe(1);
     expect(await getMistNode()).toBe(node);
     await vault.joinRoom('vault-room');
