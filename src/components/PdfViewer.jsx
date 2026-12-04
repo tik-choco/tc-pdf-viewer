@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'preact/hooks';
+import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -151,7 +151,7 @@ export default function PdfViewer(props) {
     return <PdfDocumentViewer key={storageKey} storageKey={storageKey} {...props} />;
 }
 
-function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, storageKey }) {
+function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, storageKey, resumeLastPage }) {
     const [fileUrl, setFileUrl] = useState(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
@@ -246,20 +246,27 @@ function PdfDocumentViewer({ pdfData, fileName, onHoverText, onOpenPdf, locale, 
             - container.clientTop;
     }, []);
 
-    const handleResume = () => {
-        const page = scrollContainerRef.current?.querySelector(`[data-page-number="${resumePage}"]`);
+    const handleResume = useCallback(() => {
+        const container = scrollContainerRef.current;
+        const page = container?.querySelector(`[data-page-number="${resumePage}"]`);
         if (!page) return;
-        keyboardScrollTop.current = null;
         const canvas = page.querySelector('canvas');
         pendingResume.current = !canvas || canvas.style.visibility === 'hidden' ? resumePage : null;
         scrollToPage(page);
+        keyboardScrollTop.current = container.scrollTop;
         saveViewedPage(resumePage);
-    };
+        setResumePage(null);
+    }, [resumePage, scrollToPage, saveViewedPage]);
+
+    useLayoutEffect(() => {
+        if (resumeLastPage && resumePage) handleResume();
+    }, [resumeLastPage, resumePage, handleResume]);
 
     const handlePageRendered = (pageNumber, page) => {
         if (pendingResume.current !== pageNumber) return;
         pendingResume.current = null;
         scrollToPage(page);
+        keyboardScrollTop.current = scrollContainerRef.current.scrollTop;
     };
 
     // 幅フィットモード中はコンテナ幅に合わせてスケールを算出し、リサイズにも追従する

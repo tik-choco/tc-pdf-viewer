@@ -24,6 +24,83 @@ function findNode(node, matches) {
     return typeof node.type === 'string' ? findNode(node.props.children, matches) : null;
 }
 
+test('restores each PDF’s saved page when continuing after a reload', async () => {
+    const container = {};
+    const savedPages = new Map();
+    const messages = viewerMessages('en');
+    const scroll = {
+        scrollTop: 0,
+        clientTop: 0,
+        getBoundingClientRect: () => ({ top: 0 }),
+        querySelector(selector) {
+            const pageNumber = Number(selector.match(/"(\d+)"/)?.[1] ?? 1);
+            if (pageNumber < 1 || pageNumber > 5) return null;
+            return {
+                querySelector: () => null,
+                getBoundingClientRect: () => ({ top: (pageNumber - 1) * 800 - this.scrollTop }),
+            };
+        },
+    };
+    let content;
+
+    function ViewerContent(props) {
+        const viewer = PdfViewer({ locale: 'en', ...props });
+        content = viewer.type(viewer.props);
+        const pages = findNode(content, node => node.props.className === 'pdf-pages-scroll');
+        if (pages) pages.ref.current = scroll;
+        return null;
+    }
+
+    async function open(pdfData, resumeLastPage = false) {
+        await act(() => render(null, container));
+        scroll.scrollTop = 0;
+        await act(() => render(<ViewerContent pdfData={pdfData} resumeLastPage={resumeLastPage} />, container));
+        const document = findNode(content, node => node.type === Document);
+        await act(() => document.props.onLoadSuccess({
+            numPages: 5,
+            getPage: async () => ({ getViewport: () => ({ width: 600 }) }),
+        }));
+    }
+
+    async function nextPage() {
+        const next = findNode(content, node => node.props.title === messages.pdfNextPage);
+        await act(() => next.props.onClick());
+    }
+
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', {});
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+    });
+    vi.stubGlobal('localStorage', {
+        getItem: key => savedPages.get(key) ?? null,
+        setItem: (key, value) => savedPages.set(key, value),
+    });
+    try {
+        const first = new Uint8Array([1]);
+        const second = new Uint8Array([2]);
+        await open(first);
+        for (let page = 1; page < 4; page += 1) await nextPage();
+        await open(first, true);
+        expect(scroll.scrollTop).toBe(2400);
+
+        await open(second, true);
+        expect(scroll.scrollTop).toBe(0);
+        await nextPage();
+        await open(second, true);
+        expect(scroll.scrollTop).toBe(800);
+
+        await open(first, true);
+        expect(scroll.scrollTop).toBe(2400);
+        await open(first);
+        expect(scroll.scrollTop).toBe(0);
+    } finally {
+        await act(() => render(null, container));
+        vi.unstubAllGlobals();
+    }
+});
+
 test.each([
     ['invalid', new Uint8Array([1])],
     ['empty', new Uint8Array(0)],

@@ -91,6 +91,7 @@ export function App() {
   const [currentPdfName, setCurrentPdfName] = useState(null);
   const [lastPdfName, setLastPdfName] = useState(() => localStorage.getItem('mist_last_pdf'));
   const [pdfData, setPdfData] = useState(null);
+  const [resumeLastPage, setResumeLastPage] = useState(false);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const [isOpeningPdf, setIsOpeningPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
@@ -875,12 +876,13 @@ export function App() {
     };
   }, [isResizingSidebar, isResizingChat]);
 
-  const handleSelectPdf = async (name, language = lastLang) => {
+  const handleSelectPdf = async (name, language = lastLang, resume = false) => {
     const requestId = ++pdfTextRequestRef.current;
     ocrEditedRef.current = false;
     ocrEditRevisionRef.current += 1;
     setIsPdfMasking(true);
     setCurrentPdfName(name);
+    setResumeLastPage(resume);
     setPdfData(null);
     setPdfLoadFailed(false);
     setPdfContent('');
@@ -1453,7 +1455,7 @@ export function App() {
                 {invalidPdfDrop && <p role="alert">{messages.invalidPdfDrop}</p>}
                 <div className="pdf-start-actions">
                   {canContinueReading && (
-                    <button type="button" className="primary" disabled={isOpeningPdf || isPdfMasking} onClick={() => handleSelectPdf(lastPdfName)}>
+                    <button type="button" className="primary" disabled={isOpeningPdf || isPdfMasking} onClick={() => handleSelectPdf(lastPdfName, lastLang, true)}>
                       {messages.continueReadingPdf.replace('{name}', () => lastPdfName)}
                     </button>
                   )}
@@ -1472,6 +1474,7 @@ export function App() {
                 <PdfViewer
                   locale={currentAiSettings.locale}
                   pdfData={pdfData}
+                  resumeLastPage={resumeLastPage}
                   fileName={currentPdfName}
                   currentPdfCid={pdfs.find(file => file.name === currentPdfName)?.cid}
                   ocrSource={ocrMarkdownIndex[currentPdfName]}

@@ -164,6 +164,7 @@ test('offers to continue reading the saved PDF when it is in the library', async
     await act(() => resume.props.onClick());
     expect(loadPdf).toHaveBeenCalledExactlyOnceWith('fixture.pdf');
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('fixture.pdf');
+    expect(app.find(node => node.type === PdfViewer).props.resumeLastPage).toBe(true);
 });
 
 test('hides the continue reading button when the saved PDF is missing from the library', async () => {
