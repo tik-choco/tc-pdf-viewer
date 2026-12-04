@@ -88,6 +88,7 @@ async function prefetchPdfsWithLimit(files, onProgress) {
 
 export function App() {
   const [currentPdfName, setCurrentPdfName] = useState(null);
+  const [lastPdfName, setLastPdfName] = useState(() => localStorage.getItem('mist_last_pdf'));
   const [pdfData, setPdfData] = useState(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const [isOpeningPdf, setIsOpeningPdf] = useState(false);
@@ -149,6 +150,7 @@ export function App() {
   const [lastLang, setLastLang] = useState(localStorage.getItem('mist_last_lang') || '日本語');
 
   const [pdfs, setPdfs] = useState([]);
+  const canContinueReading = pdfs.some(file => file.name === lastPdfName);
   const [customFolders, setCustomFolders] = useState(['Default']);
   const [ocrMarkdownIndex, setOcrMarkdownIndex] = useState({});
   const [translatedMarkdownIndex, setTranslatedMarkdownIndex] = useState({});
@@ -890,13 +892,14 @@ export function App() {
     setMarkdownTranslateError('');
     let loadedPdf = false;
     try {
-      localStorage.setItem('mist_last_pdf', name);
       const data = await loadPdf(name);
       if (requestId !== pdfTextRequestRef.current) return;
       setPdfLoadFailed(!data);
       if (data) {
         loadedPdf = true;
         setPdfData(data);
+        setLastPdfName(name);
+        localStorage.setItem('mist_last_pdf', name);
         setIsTooltipVisible(false);
         const savedMarkdown = await getOcrMarkdown(name);
         if (requestId !== pdfTextRequestRef.current) return;
@@ -1014,17 +1017,11 @@ export function App() {
     const success = await renamePdf(currentPdfName, renameValue);
     if (success) {
       setCurrentPdfName(renameValue);
+      setLastPdfName(renameValue);
       localStorage.setItem('mist_last_pdf', renameValue);
     }
     setIsRenaming(false);
   };
-
-  useEffect(() => {
-    const savedPdf = localStorage.getItem('mist_last_pdf');
-    if (savedPdf) {
-      handleSelectPdf(savedPdf);
-    }
-  }, []);
 
   // Consumes files handed off from tc-storage (the sibling drive app on the
   // same origin) via the shared-bus `pdf-viewer-inbox` topic: user clicked
@@ -1454,6 +1451,11 @@ export function App() {
                 {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
                 {invalidPdfDrop && <p role="alert">{messages.invalidPdfDrop}</p>}
                 <div className="pdf-start-actions">
+                  {canContinueReading && (
+                    <button type="button" className="primary" disabled={isOpeningPdf || isPdfMasking} onClick={() => handleSelectPdf(lastPdfName)}>
+                      {messages.continueReadingPdf.replace('{name}', () => lastPdfName)}
+                    </button>
+                  )}
                   <button type="button" className="primary" disabled={isOpeningPdf} onClick={handleOpenPdf}>
                     {messages.openPdfFile}
                   </button>

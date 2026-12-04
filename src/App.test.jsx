@@ -12,7 +12,7 @@ import PdfViewer from './components/PdfViewer';
 import Tooltip from './components/Tooltip';
 import { SettingsPanel } from './components/sidebar/SettingsPanel';
 import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
-import { savePdf } from './services/storage';
+import { getPdfList, loadPdf, savePdf } from './services/storage';
 import { viewerMessages } from './i18n/viewer';
 
 vi.mock('./services/ai', async () => {
@@ -32,10 +32,10 @@ vi.mock('./services/pdf', () => ({
 }));
 vi.mock('./services/storage', () => ({
     getExplanationsIndex: () => ({}),
-    getPdfList: async () => [],
+    getPdfList: vi.fn(),
     savePdf: vi.fn(),
     migrateMarkdownIndexesToCid: async () => {},
-    loadPdf: async () => new Uint8Array([1]),
+    loadPdf: vi.fn(async () => new Uint8Array([1])),
     loadChatMessages: async () => [],
     getOcrMarkdown: async name => name === 'fixture.pdf' ? 'Saved source text' : null,
     getTranslatedMarkdown: async () => null,
@@ -87,6 +87,7 @@ beforeEach(() => {
         setItem: (key, value) => settings.set(key, value),
     });
     vi.clearAllMocks();
+    getPdfList.mockResolvedValue([]);
     vi.stubGlobal('window', Object.assign(new EventTarget(), {
         matchMedia: () => ({ matches: true }),
         setTimeout,
@@ -147,6 +148,33 @@ test('opens a PDF dropped on the empty viewer and rejects other file types', asy
     await act(() => viewer().props.onDrop(dragEvent('drop', [pdf])));
     expect(savePdf).toHaveBeenCalledWith(pdf.name, new Uint8Array([1]), undefined);
     expect(app.find(node => node.type === PdfViewer).props.fileName).toBe(pdf.name);
+    expect(localStorage.getItem('mist_last_pdf')).toBe(pdf.name);
+});
+
+test('offers to continue reading the saved PDF when it is in the library', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('mist_last_pdf', 'fixture.pdf');
+    getPdfList.mockResolvedValue([{ name: 'fixture.pdf' }]);
+    await act(() => render(<AppEffects />, container));
+    await act(async () => {});
+
+    expect(loadPdf).not.toHaveBeenCalled();
+    const resume = app.find(node => node.type === 'button' && node.props.children === 'Continue reading fixture.pdf');
+    expect(resume).toBeDefined();
+    await act(() => resume.props.onClick());
+    expect(loadPdf).toHaveBeenCalledExactlyOnceWith('fixture.pdf');
+    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('fixture.pdf');
+});
+
+test('hides the continue reading button when the saved PDF is missing from the library', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('mist_last_pdf', 'missing.pdf');
+    getPdfList.mockResolvedValue([{ name: 'fixture.pdf' }]);
+    await act(() => render(<AppEffects />, container));
+    await act(async () => {});
+
+    expect(loadPdf).not.toHaveBeenCalled();
+    expect(app.some(node => node.type === 'button' && node.props.children === 'Continue reading missing.pdf')).toBe(false);
 });
 
 test.each([
