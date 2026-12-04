@@ -9,7 +9,7 @@ export const REASONING_EFFORT_OPTIONS = ['none', 'minimal', 'low', 'medium', 'hi
 export const AI_SETTINGS_KEY = 'tc-pdf-viewer-ai-settings-v1';
 const SETTINGS_EVENT = 'pdf-viewer-ai-settings';
 const DEFAULT_PROMPT = '以下の用語や文章を簡潔に、かつ専門的に解説してください:\n\n"{text}"';
-const DEFAULT_LANGUAGES = ['日本語', 'English', '中国語', '韓国語', 'スペイン語'];
+const DEFAULT_LANGUAGES = ['日本語', 'English', '简体中文', '繁體中文', '韓国語', 'スペイン語'];
 
 export function getSharedLlmConfig() {
     const config = loadLlmConfig() ?? emptyLlmConfig();

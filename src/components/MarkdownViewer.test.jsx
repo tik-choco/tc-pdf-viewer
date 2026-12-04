@@ -64,3 +64,26 @@ test.each([
     expect(viewer.control('Preview').className).toBe('active');
     await viewer.unmount();
 });
+
+test.each([
+    ['en', 'English'],
+    ['ja', '日本語'],
+    ['zh', '简体中文'],
+    ['zh-CN', '简体中文'],
+    ['zh-TW', '繁體中文'],
+])('defaults the translation target to the %s UI language', async (locale, expected) => {
+    vi.stubGlobal('document', {});
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+    const container = {};
+    let view;
+    function Harness() {
+        view = MarkdownViewer({ markdown: 'Fixture OCR', locale });
+        return null;
+    }
+    await act(() => render(<Harness />, container));
+    const select = findControl(view, 'Translation language').props;
+    expect(select.value).toBe(expected);
+    expect(toChildArray(select.children).map(option => option.props.value))
+        .toEqual(['日本語', 'English', '简体中文', '繁體中文']);
+    await act(() => render(null, container));
+});

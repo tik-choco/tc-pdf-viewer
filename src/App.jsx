@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
 import { aiMessages } from './i18n/ai.js';
 import { viewerMessages } from './i18n/viewer.js';
+import { TRANSLATION_LANGUAGES, defaultTranslationLanguage } from './i18n/translationLanguages.js';
 import { formatJobMessage, getAiJobTitle, getAiJobStatusText } from './i18n/aiJobs.js';
 import Sidebar from './components/Sidebar';
 import PdfViewer from './components/PdfViewer';
@@ -147,7 +148,7 @@ export function App() {
   // True while an explanation/translation is still being streamed in, so the
   // tooltip can show the partial answer with a "生成中" hint instead of a spinner.
   const [isTooltipStreaming, setIsTooltipStreaming] = useState(false);
-  const [lastLang, setLastLang] = useState(localStorage.getItem('mist_last_lang') || '日本語');
+  const [lastLang, setLastLang] = useState(() => localStorage.getItem('mist_last_lang') || defaultTranslationLanguage(getAiSettings().locale));
 
   const [pdfs, setPdfs] = useState([]);
   const canContinueReading = pdfs.some(file => file.name === lastPdfName);
@@ -1505,7 +1506,7 @@ export function App() {
                   translationError={messages[currentTranslationError]}
                   isTranslating={isCurrentTranslationBusy}
                   targetLanguage={lastLang}
-                  targetLanguages={getAiSettings().targetLanguages || ['日本語', 'English']}
+                  targetLanguages={getAiSettings().targetLanguages || TRANSLATION_LANGUAGES}
                   onTranslate={handleTranslateMarkdown}
                   modeRequest={markdownModeRequest}
                 />

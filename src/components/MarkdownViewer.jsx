@@ -3,6 +3,7 @@ import { Check, Columns2, Copy, Download, Edit3, Eye, FileText, Languages, Refre
 import { renderMarkdown } from '../utils/markdown';
 import { getSourceFreshness } from '../utils/sourceFreshness';
 import { viewerMessages } from '../i18n/viewer.js';
+import { TRANSLATION_LANGUAGES, defaultTranslationLanguage } from '../i18n/translationLanguages.js';
 
 const MODE_KEY = 'tc-pdf-markdown-mode';
 const FONT_SCALE_KEY = 'tc-pdf-markdown-font-scale';
@@ -57,8 +58,8 @@ export default function MarkdownViewer({
     translationStatus = '',
     translationError = '',
     isTranslating = false,
-    targetLanguage = '日本語',
-    targetLanguages = ['日本語', 'English'],
+    targetLanguage = defaultTranslationLanguage(locale),
+    targetLanguages = TRANSLATION_LANGUAGES,
     onTranslate,
     modeRequest = null,
 }) {
@@ -81,6 +82,9 @@ export default function MarkdownViewer({
     const emptyMessage = isRunning ? messages.generatingMarkdown
         : hasPdf ? messages.emptyMarkdown : messages.openPdf;
     const busy = isRunning || isTranslating;
+    // Keep the active target selectable even when a saved language list omits it.
+    const languageOptions = targetLanguages.includes(selectedLanguage)
+        ? targetLanguages : [selectedLanguage, ...targetLanguages];
     const viewerStyle = {
         '--markdown-document-font-size': `${0.95 * (fontScale / 100)}rem`,
         '--markdown-editor-font-size': `${0.88 * (fontScale / 100)}rem`,
@@ -209,7 +213,7 @@ export default function MarkdownViewer({
                         disabled={!markdown || busy}
                         title="Translation language"
                     >
-                        {targetLanguages.map(lang => (
+                        {languageOptions.map(lang => (
                             <option key={lang} value={lang}>{lang}</option>
                         ))}
                     </select>
