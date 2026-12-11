@@ -34,24 +34,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Always ship the latest mistlib engine and wrapper without changing
-      # package files. Versions are read from the installed package.json files
-      # rather than `npm ls`, which exits non-zero once latest no longer matches
-      # the pins in package.json. The engine-API check below gates deployment:
-      # API breaks fail the build and the previous Pages deploy stays live.
-      - name: Install latest mistlib
-        run: |
-          # The wrapper declares the engine version it supports as a peer
-          # dependency, so pair the latest wrapper with that engine instead of
-          # engine@latest (which fails to resolve once the engine is ahead).
-          peer=$(npm view @tik-choco/mistlib-web@latest 'peerDependencies.@tik-choco/mistlib')
-          npm install --no-save @tik-choco/mistlib-web@latest "@tik-choco/mistlib@${peer:-latest}"
-          node -e "for (const p of ['@tik-choco/mistlib', '@tik-choco/mistlib-web']) console.log(p, JSON.parse(require('fs').readFileSync('node_modules/' + p + '/package.json', 'utf8')).version)"
+      # Ship the mistlib engine and wrapper pinned in package-lock.json — the
+      # combination the tests ran against. This step used to reinstall
+      # mistlib-web@latest and its peer engine, but `latest` can lag behind the
+      # pins (e.g. wrapper 0.3.0 / engine 0.7.1 while the app pins
+      # 0.3.1-beta / 0.7.3-beta). The older engine rejected the app's
+      # `nostr_auto` signaling config, mist never initialised, and every PDF
+      # import on the public site failed. Update the engine with a lockfile
+      # commit instead.
+      - name: Show mistlib versions
+        run: node -e "for (const p of ['@tik-choco/mistlib', '@tik-choco/mistlib-web']) console.log(p, JSON.parse(require('fs').readFileSync('node_modules/' + p + '/package.json', 'utf8')).version)"
 
-      # No type-check in this JS app, so gate on an engine-API check against the
-      # installed npm wrapper: it fails if the engine is not the wrapper's peer,
-      # lacks any export the wrapper uses, or disagrees on event codes. (The
-      # mistlib-examples check tracks the unreleased wrapper at HEAD instead.)
+      # Gate on an engine-API check against the installed npm wrapper: it fails
+      # if the engine is not the wrapper's peer, lacks any export the wrapper
+      # uses, or disagrees on event codes. (The mistlib-examples check tracks
+      # the unreleased wrapper at HEAD instead.)
       - name: Check mistlib engine API
         run: node scripts/check-mistlib-engine.mjs
 

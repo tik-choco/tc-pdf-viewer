@@ -196,6 +196,42 @@ test.each(['ja', 'en', 'zh-CN', 'zh-TW'])('%s opens a PDF from the empty chat pa
     }
 });
 
+test('shows the sample PDF without saving when the library cannot store it', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('tc-pdf-onboarding-done', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1]))));
+    savePdf.mockRejectedValueOnce(new Error('mistlib-wasm rejected MistNode options.'));
+    loadPdf.mockClear();
+    const copy = viewerMessages('en');
+    await act(() => render(<AppEffects />, container));
+
+    const sample = app.find(node => node.type === 'button' && node.props.children === copy.trySamplePdf);
+    await act(() => sample.props.onClick());
+
+    const viewer = app.find(node => node.type === PdfViewer);
+    expect(viewer.props.fileName).toBe('Sample.pdf');
+    expect(viewer.props.pdfData).toEqual(new Uint8Array([1]));
+    expect(loadPdf).not.toHaveBeenCalled();
+    expect(app.find(node => node.props.role === 'status' && node.props.children === copy.pdfNotSaved)).toBeDefined();
+    expect(app.some(node => node.props.role === 'alert' && node.props.children === copy.pdfLoadError)).toBe(false);
+    expect(localStorage.getItem('mist_last_pdf')).toBeNull();
+});
+
+test('says the sample download failed instead of blaming the file', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('tc-pdf-onboarding-done', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const copy = viewerMessages('en');
+    await act(() => render(<AppEffects />, container));
+
+    const sample = app.find(node => node.type === 'button' && node.props.children === copy.trySamplePdf);
+    await act(() => sample.props.onClick());
+
+    const alerts = app.filter(node => node.props.role === 'alert').map(node => node.props.children);
+    expect(alerts).toEqual([copy.sampleDownloadError]);
+    expect(savePdf).not.toHaveBeenCalled();
+});
+
 test('keeps the welcome step available until a local PDF is selected', async () => {
     saveAiSettings({ locale: 'ja' });
     await act(() => render(<AppEffects />, container));

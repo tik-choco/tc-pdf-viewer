@@ -94,6 +94,9 @@ export function App() {
   const [pdfData, setPdfData] = useState(null);
   const [resumeLastPage, setResumeLastPage] = useState(false);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+  const [sampleDownloadFailed, setSampleDownloadFailed] = useState(false);
+  // Set when a PDF is shown from memory because the library could not store it.
+  const [unsavedPdfName, setUnsavedPdfName] = useState('');
   const [isOpeningPdf, setIsOpeningPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [invalidPdfDrop, setInvalidPdfDrop] = useState(false);
@@ -874,8 +877,11 @@ export function App() {
     };
   }, [isResizingSidebar, isResizingChat]);
 
-  const handleSelectPdf = async (name, language = lastLang, resume = false, offerMarkdown = false) => {
+  // `unsavedBytes` shows a PDF from memory when the library could not store
+  // it, so the reader still sees the file instead of a load error.
+  const handleSelectPdf = async (name, language = lastLang, resume = false, offerMarkdown = false, unsavedBytes = null) => {
     const requestId = ++pdfTextRequestRef.current;
+    setUnsavedPdfName(unsavedBytes ? name : '');
     setShowSampleMarkdownPrompt(offerMarkdown);
     ocrEditedRef.current = false;
     ocrEditRevisionRef.current += 1;
@@ -894,10 +900,14 @@ export function App() {
     setMarkdownTranslateError('');
     let loadedPdf = false;
     try {
-      const data = await loadPdf(name);
+      const data = unsavedBytes ?? await loadPdf(name);
       if (requestId !== pdfTextRequestRef.current) return;
       setPdfLoadFailed(!data);
-      if (data) {
+      if (data && unsavedBytes) {
+        loadedPdf = true;
+        setPdfData(data);
+        setIsTooltipVisible(false);
+      } else if (data) {
         loadedPdf = true;
         setPdfData(data);
         setLastPdfName(name);
@@ -942,13 +952,27 @@ export function App() {
   const openFromEmptyState = async (file) => {
     const isSample = !file;
     setInvalidPdfDrop(false);
+    setSampleDownloadFailed(false);
+    setPdfLoadFailed(false);
     setIsOpeningPdf(true);
     try {
       if (isSample) {
-        const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
-        if (!response.ok) throw new Error('Could not load sample PDF');
-        const blob = await response.blob();
-        const library = await loadPdfList();
+        let blob;
+        try {
+          const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
+          if (!response.ok) throw new Error(`Could not load sample PDF (HTTP ${response.status})`);
+          blob = await response.blob();
+        } catch (error) {
+          console.error('Sample PDF download failed:', error);
+          setSampleDownloadFailed(true);
+          return;
+        }
+        let library = [];
+        try {
+          library = await loadPdfList();
+        } catch (error) {
+          console.warn('Could not read the PDF library:', error);
+        }
         let name = 'Sample.pdf';
         for (let copy = 2; library.some(pdf => pdf.name === name); copy += 1) {
           name = `Sample (${copy}).pdf`;
@@ -956,7 +980,14 @@ export function App() {
         file = new File([blob], name, { type: 'application/pdf' });
       }
       setDocumentViewMode('pdf');
-      await importPdfs([file], undefined, isSample);
+      try {
+        await importPdfs([file], undefined, isSample);
+      } catch (error) {
+        // Saving to the library failed (e.g. the storage engine could not
+        // start). Still show the file; the notice says it is not saved.
+        console.error('PDF import failed; opening without saving:', error);
+        await handleSelectPdf(file.name, lastLang, false, false, new Uint8Array(await file.arrayBuffer()));
+      }
     } catch (error) {
       console.error('PDF import failed:', error);
       setPdfLoadFailed(true);
@@ -1445,6 +1476,12 @@ export function App() {
           </div>
         )}
 
+        {unsavedPdfName && pdfData && unsavedPdfName === currentPdfName && (
+          <div className="ai-setup-notice">
+            <span role="status">{messages.pdfNotSaved}</span>
+          </div>
+        )}
+
         {showSampleMarkdownPrompt && pdfData && !ocrMarkdown && documentViewMode === 'pdf' && (
           <div className="sample-markdown-prompt">
             <span role="status">{messages.sampleMarkdownPrompt}</span>
@@ -1474,6 +1511,7 @@ export function App() {
                 onDrop={handleEmptyViewerDrop}
               >
                 {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
+                {sampleDownloadFailed && <p role="alert">{messages.sampleDownloadError}</p>}
                 {invalidPdfDrop && <p role="alert">{messages.invalidPdfDrop}</p>}
                 <div className="pdf-start-actions">
                   {canContinueReading && (
