@@ -93,7 +93,10 @@ export function App() {
   const [lastPdfName, setLastPdfName] = useState(() => localStorage.getItem('mist_last_pdf'));
   const [pdfData, setPdfData] = useState(null);
   const [resumeLastPage, setResumeLastPage] = useState(false);
-  const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+  // Message key for the start screen: 'pdfLibraryError' when the library's
+  // storage could not provide the PDF (the file itself is not suspect),
+  // 'pdfLoadError' when the chosen file could not be read.
+  const [pdfLoadErrorKey, setPdfLoadErrorKey] = useState('');
   const [sampleDownloadFailed, setSampleDownloadFailed] = useState(false);
   // Set when a PDF is shown from memory because the library could not store it.
   const [unsavedPdfName, setUnsavedPdfName] = useState('');
@@ -233,7 +236,7 @@ export function App() {
         setCurrentPdfName(null);
         setPdfData(null);
         setPdfTextStatus('');
-        setPdfLoadFailed(false);
+        setPdfLoadErrorKey('');
         setPdfContent('');
         setOcrMarkdown('');
         setTranslatedMarkdown('');
@@ -250,7 +253,7 @@ export function App() {
         if (!current()) return;
         pdfTextCacheRef.current.delete(name);
         setPdfData(data);
-        setPdfLoadFailed(!data);
+        setPdfLoadErrorKey(data ? '' : 'pdfLibraryError');
         setPdfContent('');
       });
       getOcrMarkdown(name).catch(() => null).then(ocr => {
@@ -890,7 +893,7 @@ export function App() {
     setResumeLastPage(resume);
     setPdfData(null);
     setPdfTextStatus('');
-    setPdfLoadFailed(false);
+    setPdfLoadErrorKey('');
     setPdfContent('');
     setOcrMarkdown('');
     setOcrStatus('');
@@ -902,7 +905,7 @@ export function App() {
     try {
       const data = unsavedBytes ?? await loadPdf(name);
       if (requestId !== pdfTextRequestRef.current) return;
-      setPdfLoadFailed(!data);
+      setPdfLoadErrorKey(data ? '' : 'pdfLibraryError');
       if (data && unsavedBytes) {
         loadedPdf = true;
         setPdfData(data);
@@ -930,7 +933,7 @@ export function App() {
       }
     } catch (err) {
       console.error('Document load failed:', err);
-      if (!loadedPdf && requestId === pdfTextRequestRef.current) setPdfLoadFailed(true);
+      if (!loadedPdf && requestId === pdfTextRequestRef.current) setPdfLoadErrorKey('pdfLibraryError');
     } finally {
       setTimeout(() => {
         if (requestId === pdfTextRequestRef.current) setIsPdfMasking(false);
@@ -953,7 +956,7 @@ export function App() {
     const isSample = !file;
     setInvalidPdfDrop(false);
     setSampleDownloadFailed(false);
-    setPdfLoadFailed(false);
+    setPdfLoadErrorKey('');
     setIsOpeningPdf(true);
     try {
       if (isSample) {
@@ -990,7 +993,7 @@ export function App() {
       }
     } catch (error) {
       console.error('PDF import failed:', error);
-      setPdfLoadFailed(true);
+      setPdfLoadErrorKey('pdfLoadError');
     } finally {
       setIsOpeningPdf(false);
     }
@@ -1510,7 +1513,7 @@ export function App() {
                 }}
                 onDrop={handleEmptyViewerDrop}
               >
-                {pdfLoadFailed && <p role="alert">{messages.pdfLoadError}</p>}
+                {pdfLoadErrorKey && <p role="alert">{messages[pdfLoadErrorKey]}</p>}
                 {sampleDownloadFailed && <p role="alert">{messages.sampleDownloadError}</p>}
                 {invalidPdfDrop && <p role="alert">{messages.invalidPdfDrop}</p>}
                 <div className="pdf-start-actions">

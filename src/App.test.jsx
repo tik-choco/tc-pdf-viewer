@@ -232,6 +232,23 @@ test('says the sample download failed instead of blaming the file', async () => 
     expect(savePdf).not.toHaveBeenCalled();
 });
 
+test('blames the library, not the file, when the engine cannot start for a saved PDF', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('tc-pdf-onboarding-done', '1');
+    localStorage.setItem('mist_last_pdf', 'fixture.pdf');
+    getPdfList.mockResolvedValue([{ name: 'fixture.pdf' }]);
+    const copy = viewerMessages('en');
+    await act(() => render(<AppEffects />, container));
+    await act(async () => {});
+    loadPdf.mockRejectedValueOnce(new Error('mistlib-wasm rejected MistNode options.'));
+
+    const resume = app.find(node => node.type === 'button' && node.props.children === copy.continueReadingPdf.replace('{name}', 'fixture.pdf'));
+    await act(() => resume.props.onClick());
+
+    const alerts = app.filter(node => node.props.role === 'alert').map(node => node.props.children);
+    expect(alerts).toEqual([copy.pdfLibraryError]);
+});
+
 test('keeps the welcome step available until a local PDF is selected', async () => {
     saveAiSettings({ locale: 'ja' });
     await act(() => render(<AppEffects />, container));
