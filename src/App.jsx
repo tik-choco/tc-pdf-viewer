@@ -1632,6 +1632,7 @@ export function App() {
       </main>
 
       <SyncPanel
+        locale={currentAiSettings.locale}
         open={isSyncOpen}
         onClose={() => setIsSyncOpen(false)}
         roomId={roomId}

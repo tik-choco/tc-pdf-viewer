@@ -6,9 +6,14 @@ import { chatAi } from '../services/ai';
 import { clearChatMessages, saveChatMessages } from '../services/storage';
 import Chat from './Chat';
 import MarkdownViewer from './MarkdownViewer';
+import Sidebar from './Sidebar';
+import { SyncPanel } from './SyncPanel';
 import { FileBrowser } from './sidebar/FileBrowser';
 
 vi.mock('../services/ai', () => ({ chatAi: vi.fn() }));
+vi.mock('@tik-choco/mistvault', () => ({ consumeVaultLink: () => null }));
+vi.mock('./sidebar/SettingsPanel', () => ({ SettingsPanel: () => null }));
+vi.mock('../hooks/useTheme', () => ({ useTheme: () => ({ theme: 'light', toggleTheme: () => {} }) }));
 vi.mock('../services/storage', () => ({
     loadChatMessages: vi.fn(),
     saveChatMessages: vi.fn(),
@@ -267,4 +272,37 @@ test.each(['ja', 'zh-CN', 'zh-TW'])('%s localizes the view-mode labels and defau
         .map(folder => [...elements(folder)].find(node => node.type === 'span')?.props.children);
     expect(folderNames).toEqual([defaultFolder, 'Custom']);
     expect(folderNames).not.toContain('Default');
+});
+
+test.each([
+    ['ja', '同期設定', '同期を開始', '同期を終了'],
+    ['en', 'Sync settings', 'Start sync', 'Stop sync'],
+    ['zh-CN', '同步设置', '开始同步', '停止同步'],
+    ['zh-TW', '同步設定', '開始同步', '停止同步'],
+])('%s localizes the sync entry and panel', (locale, entry, start, stop) => {
+    const onOpenSync = vi.fn();
+    const entryButton = [...elements(Sidebar({ locale, onOpenSync }))]
+        .find(node => node.props.onClick === onOpenSync);
+    expect(entryButton.props.title).toBe(entry);
+
+    const messages = viewerMessages(locale);
+    const onStartSync = vi.fn();
+    const onDisconnect = vi.fn();
+    const render = props => [...elements(SyncPanel({ open: true, locale, peerCount: 2, onStartSync, onDisconnect, ...props }))];
+    const text = nodes => JSON.stringify(nodes.map(node => [node.props.children, node.props.title, node.props['aria-label'], node.props.placeholder, node.props.value]));
+
+    const idle = render({ status: 'idle' });
+    expect([idle.find(node => node.props.onClick === onStartSync).props.children].flat()).toContain(start);
+    expect([idle.find(node => node.props.className === 'hint').props.children].flat().join(''))
+        .toBe(`${messages.syncHintStart} ${messages.syncHintShare}`);
+
+    const connected = render({ status: 'connected', roomId: 'fixture-room' });
+    expect([connected.find(node => node.props.onClick === onDisconnect).props.children].flat()).toContain(stop);
+    expect(text(connected)).toContain(messages.syncPeerCount.replace('{count}', '2'));
+
+    if (locale === 'en') {
+        for (const nodes of [idle, connected, render({ status: 'connecting' }), render({ status: 'error' })]) {
+            expect(text(nodes)).not.toMatch(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u);
+        }
+    }
 });

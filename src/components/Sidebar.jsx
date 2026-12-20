@@ -3,6 +3,7 @@ import { consumeVaultLink } from '@tik-choco/mistvault';
 import { List, RefreshCw, Settings, Sun, Moon } from 'lucide-preact';
 import { FileBrowser } from './sidebar/FileBrowser';
 import { SettingsPanel } from './sidebar/SettingsPanel';
+import { viewerMessages } from '../i18n/viewer';
 import { useTheme } from '../hooks/useTheme';
 
 export default function Sidebar({
@@ -47,7 +48,7 @@ export default function Sidebar({
                     <button
                         className={isSyncActive ? 'active' : ''}
                         onClick={onOpenSync}
-                        title="同期設定"
+                        title={viewerMessages(locale).syncSettings}
                     >
                         <RefreshCw size={16} className={isSyncActive ? 'spinning' : ''} />
                     </button>

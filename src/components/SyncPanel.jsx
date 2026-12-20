@@ -1,6 +1,8 @@
 import { RefreshCw, Users, X, Share2, QrCode } from 'lucide-preact';
+import { viewerMessages } from '../i18n/viewer';
 
 export function SyncPanel({
+  locale,
   open,
   onClose,
   roomId,
@@ -12,14 +14,15 @@ export function SyncPanel({
   onShowQR,
   onDisconnect,
 }) {
+  const messages = viewerMessages(locale);
   const isActive = status === 'connecting' || status === 'connected';
 
   const statusLabel = (s) => {
     switch (s) {
-      case 'connecting': return '接続中';
-      case 'connected': return '同期中';
-      case 'error': return 'エラー';
-      default: return '未接続';
+      case 'connecting': return messages.syncConnecting;
+      case 'connected': return messages.syncConnected;
+      case 'error': return messages.syncError;
+      default: return messages.syncDisconnected;
     }
   };
 
@@ -31,7 +34,7 @@ export function SyncPanel({
         <div className="settings-header">
           <div>
             <h2>Sync</h2>
-            <p className="subtle">他のデバイスとデータをリアルタイム共有します</p>
+            <p className="subtle">{messages.syncDescription}</p>
           </div>
 
           <div className="sync-header-right">
@@ -41,31 +44,31 @@ export function SyncPanel({
             {isActive && (
               <div className="sync-count">
                 <Users size={14} style={{ marginRight: 4 }} />
-                {peerCount} 人
+                {messages.syncPeerCount.replace('{count}', peerCount)}
               </div>
             )}
-            <button className="settings-close" onClick={onClose} aria-label="閉じる"><X size={20} /></button>
+            <button className="settings-close" onClick={onClose} aria-label={messages.syncClose}><X size={20} /></button>
           </div>
         </div>
 
         <div className="settings-section">
           <div className="settings-row">
             <label className="settings-label">
-              Room ID
+              {messages.syncRoomId}
             </label>
             <div className="sync-inline">
               <input
                 type="text"
-                value={roomId || '未作成'}
+                value={roomId || messages.syncNoRoom}
                 readOnly
-                placeholder="ルームID"
+                placeholder={messages.syncRoomId}
               />
               <button type="button" className="primary" onClick={onCopyInvite}>
                 <Share2 size={16} style={{ marginRight: 4 }} />
-                {roomId ? 'コピー' : '招待'}
+                {roomId ? messages.syncCopyInvite : messages.syncInvite}
               </button>
               {roomId && (
-                <button type="button" onClick={onShowQR} title="QRコードを表示">
+                <button type="button" onClick={onShowQR} title={messages.syncShowQr}>
                   <QrCode size={16} />
                 </button>
               )}
@@ -75,12 +78,12 @@ export function SyncPanel({
           <div className="sync-actions">
             {isActive ? (
               <button type="button" className="danger" onClick={onDisconnect} style={{ width: '100%' }}>
-                同期を終了
+                {messages.syncStop}
               </button>
             ) : (
               <button type="button" className="primary" onClick={onStartSync} style={{ width: '100%' }}>
                 <RefreshCw size={16} style={{ marginRight: 8 }} />
-                同期を開始
+                {messages.syncStart}
               </button>
             )}
           </div>
@@ -88,8 +91,7 @@ export function SyncPanel({
           {error && <p className="hint error">{error}</p>}
           {!isActive && (
             <p className="hint">
-              「同期を開始」ボタンを押すと、P2P通信用のルームが作成されます。
-              ルームIDまたは招待リンクを共有することで、他のブラウザとデータを同期できます。
+              {messages.syncHintStart} {messages.syncHintShare}
             </p>
           )}
         </div>
