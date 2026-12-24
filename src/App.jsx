@@ -88,6 +88,9 @@ async function prefetchPdfsWithLimit(files, onProgress) {
   await Promise.all(workers);
 }
 
+// How long a save may stay pending before the reader is told it is not saved.
+const UNSAVED_NOTICE_DELAY_MS = 10000;
+
 export function App() {
   const [currentPdfName, setCurrentPdfName] = useState(null);
   const [lastPdfName, setLastPdfName] = useState(() => localStorage.getItem('mist_last_pdf'));
@@ -100,6 +103,9 @@ export function App() {
   const [sampleDownloadFailed, setSampleDownloadFailed] = useState(false);
   // Set when a PDF is shown from memory because the library could not store it.
   const [unsavedPdfName, setUnsavedPdfName] = useState('');
+  // The PDF on screen that the library does not hold (yet), so library refreshes
+  // must not close it or swap in another file with the same name.
+  const inMemoryPdfNameRef = useRef(null);
   const [isOpeningPdf, setIsOpeningPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [invalidPdfDrop, setInvalidPdfDrop] = useState(false);
@@ -224,7 +230,7 @@ export function App() {
     const refreshCurrent = async () => {
       const currentRevision = ++revision;
       const name = currentPdfNameRef.current;
-      if (!name) return;
+      if (!name || inMemoryPdfNameRef.current === name) return;
       const files = await loadPdfList().catch(() => null);
       if (!files) return;
       if (currentRevision !== revision || currentPdfNameRef.current !== name) return;
@@ -880,11 +886,30 @@ export function App() {
     };
   }, [isResizingSidebar, isResizingChat]);
 
-  // `unsavedBytes` shows a PDF from memory when the library could not store
-  // it, so the reader still sees the file instead of a load error.
-  const handleSelectPdf = async (name, language = lastLang, resume = false, offerMarkdown = false, unsavedBytes = null) => {
+  const loadSavedMarkdown = async (name, language, requestId) => {
+    const stale = () => requestId !== pdfTextRequestRef.current || ocrEditedRef.current;
+    const savedMarkdown = await getOcrMarkdown(name);
+    if (stale()) return;
+    if (savedMarkdown) {
+      setOcrMarkdown(savedMarkdown);
+      setOcrStatus('菫晏ｭ俶ｸ医∩Markdown');
+      ensureOcrSummaryInBackground(name, savedMarkdown);
+    }
+
+    const savedTranslation = await getTranslatedMarkdown(name, language);
+    if (stale()) return;
+    if (savedTranslation) {
+      setTranslatedMarkdown(savedTranslation);
+      setMarkdownTranslateStatus(`Loaded ${language} translation`);
+    }
+  };
+
+  // `localBytes` shows a PDF from memory without touching the library, so
+  // reading never depends on the storage/network engine.
+  const handleSelectPdf = async (name, language = lastLang, resume = false, offerMarkdown = false, localBytes = null) => {
     const requestId = ++pdfTextRequestRef.current;
-    setUnsavedPdfName(unsavedBytes ? name : '');
+    inMemoryPdfNameRef.current = localBytes ? name : null;
+    setUnsavedPdfName('');
     setShowSampleMarkdownPrompt(offerMarkdown);
     ocrEditedRef.current = false;
     ocrEditRevisionRef.current += 1;
@@ -903,32 +928,17 @@ export function App() {
     setMarkdownTranslateError('');
     let loadedPdf = false;
     try {
-      const data = unsavedBytes ?? await loadPdf(name);
+      const data = localBytes ?? await loadPdf(name);
       if (requestId !== pdfTextRequestRef.current) return;
       setPdfLoadErrorKey(data ? '' : 'pdfLibraryError');
-      if (data && unsavedBytes) {
+      if (data) {
         loadedPdf = true;
         setPdfData(data);
         setIsTooltipVisible(false);
-      } else if (data) {
-        loadedPdf = true;
-        setPdfData(data);
-        setLastPdfName(name);
-        localStorage.setItem('mist_last_pdf', name);
-        setIsTooltipVisible(false);
-        const savedMarkdown = await getOcrMarkdown(name);
-        if (requestId !== pdfTextRequestRef.current) return;
-        if (savedMarkdown) {
-          setOcrMarkdown(savedMarkdown);
-          setOcrStatus('菫晏ｭ俶ｸ医∩Markdown');
-          ensureOcrSummaryInBackground(name, savedMarkdown);
-        }
-
-        const savedTranslation = await getTranslatedMarkdown(name, language);
-        if (requestId !== pdfTextRequestRef.current) return;
-        if (savedTranslation) {
-          setTranslatedMarkdown(savedTranslation);
-          setMarkdownTranslateStatus(`Loaded ${language} translation`);
+        if (!localBytes) {
+          setLastPdfName(name);
+          localStorage.setItem('mist_last_pdf', name);
+          await loadSavedMarkdown(name, language, requestId);
         }
       }
     } catch (err) {
@@ -941,12 +951,12 @@ export function App() {
     }
   };
 
-  const importPdfs = async (files, folder, offerMarkdown = false) => {
+  const importPdfs = async (files, folder) => {
     for (const file of files) {
       await savePdf(file.name, new Uint8Array(await file.arrayBuffer()), folder);
     }
     setPdfs(await loadPdfList());
-    await handleSelectPdf(files[0].name, lastLang, false, offerMarkdown);
+    await handleSelectPdf(files[0].name);
   };
 
   const handleOpenPdf = () => emptyPdfInputRef.current.click();
@@ -983,19 +993,47 @@ export function App() {
         file = new File([blob], name, { type: 'application/pdf' });
       }
       setDocumentViewMode('pdf');
-      try {
-        await importPdfs([file], undefined, isSample);
-      } catch (error) {
-        // Saving to the library failed (e.g. the storage engine could not
-        // start). Still show the file; the notice says it is not saved.
-        console.error('PDF import failed; opening without saving:', error);
-        await handleSelectPdf(file.name, lastLang, false, false, new Uint8Array(await file.arrayBuffer()));
-      }
+      // Show the file first and save it afterwards: the storage engine may be
+      // slow, fail or never start, and none of that should block reading.
+      // Separate copies, because pdf.js may take over the viewer's buffer.
+      const viewerBytes = new Uint8Array(await file.arrayBuffer());
+      const libraryBytes = new Uint8Array(await file.arrayBuffer());
+      const opened = handleSelectPdf(file.name, lastLang, false, isSample, viewerBytes);
+      const requestId = pdfTextRequestRef.current;
+      await opened;
+      void saveOpenedPdf(file.name, libraryBytes, requestId);
     } catch (error) {
       console.error('PDF import failed:', error);
       setPdfLoadErrorKey('pdfLoadError');
     } finally {
       setIsOpeningPdf(false);
+    }
+  };
+
+  const saveOpenedPdf = async (name, bytes, requestId) => {
+    const isCurrent = () => requestId === pdfTextRequestRef.current;
+    const slowSave = setTimeout(() => {
+      if (isCurrent()) setUnsavedPdfName(name);
+    }, UNSAVED_NOTICE_DELAY_MS);
+    try {
+      await savePdf(name, bytes, undefined); // no folder
+    } catch (error) {
+      console.error('Could not save the open PDF to the library:', error);
+      if (isCurrent()) setUnsavedPdfName(name);
+      return;
+    } finally {
+      clearTimeout(slowSave);
+    }
+    try {
+      setPdfs(await loadPdfList());
+      if (!isCurrent()) return;
+      inMemoryPdfNameRef.current = null;
+      setUnsavedPdfName('');
+      setLastPdfName(name);
+      localStorage.setItem('mist_last_pdf', name);
+      await loadSavedMarkdown(name, lastLangRef.current, requestId);
+    } catch (error) {
+      console.warn('Could not refresh the library after saving:', error);
     }
   };
 
@@ -1485,7 +1523,7 @@ export function App() {
           </div>
         )}
 
-        {showSampleMarkdownPrompt && pdfData && !ocrMarkdown && documentViewMode === 'pdf' && (
+        {showSampleMarkdownPrompt && !unsavedPdfName && pdfData && !ocrMarkdown && documentViewMode === 'pdf' && (
           <div className="sample-markdown-prompt">
             <span role="status">{messages.sampleMarkdownPrompt}</span>
             <button type="button" className="primary" disabled={isPdfMasking || isCurrentOcrBusy || pdfTextStatus === 'loading'} onClick={createSampleMarkdown}>

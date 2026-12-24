@@ -18,6 +18,7 @@ import { getAiSettings, saveAiSettings } from './services/aiSettings.js';
 import { getOcrMarkdown, getPdfList, loadPdf, saveOcrMarkdown, savePdf } from './services/storage';
 import { extractText } from './services/pdf';
 import { aiMessages } from './i18n/ai.js';
+import { APPLIED_EVENT, writeTracked } from './lib/vault/tracking.js';
 import { viewerMessages } from './i18n/viewer';
 
 vi.mock('./services/ai', async () => {
@@ -215,6 +216,56 @@ test('shows the sample PDF without saving when the library cannot store it', asy
     expect(app.find(node => node.props.role === 'status' && node.props.children === copy.pdfNotSaved)).toBeDefined();
     expect(app.some(node => node.props.role === 'alert' && node.props.children === copy.pdfLoadError)).toBe(false);
     expect(localStorage.getItem('mist_last_pdf')).toBeNull();
+});
+
+test('shows the sample PDF while the engine never finishes starting, then marks it saved', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('tc-pdf-onboarding-done', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1]))));
+    let finishSave;
+    savePdf.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
+    loadPdf.mockClear();
+    const copy = viewerMessages('en');
+    const notice = () => app.find(node => node.props.role === 'status' && node.props.children === copy.pdfNotSaved);
+    await act(() => render(<AppEffects />, container));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+        const sample = app.find(node => node.type === 'button' && node.props.children === copy.trySamplePdf);
+        await act(() => sample.props.onClick());
+        expect(app.find(node => node.type === PdfViewer).props.pdfData).toEqual(new Uint8Array([1]));
+        expect(notice()).toBeUndefined();
+
+        // A library refresh from sync must not close a PDF the library lacks.
+        await act(async () => { window.dispatchEvent(new Event(APPLIED_EVENT)); });
+        expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample.pdf');
+
+        await act(async () => { vi.advanceTimersByTime(10000); });
+        expect(notice()).toBeDefined();
+        expect(localStorage.getItem('mist_last_pdf')).toBeNull();
+
+        await act(async () => { finishSave('dummy-cid'); await new Promise(resolve => setImmediate(resolve)); });
+        expect(notice()).toBeUndefined();
+        expect(localStorage.getItem('mist_last_pdf')).toBe('Sample.pdf');
+        expect(loadPdf).not.toHaveBeenCalled();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+test('keeps an existing library sample and saves the new one under another name', async () => {
+    saveAiSettings({ locale: 'en' });
+    localStorage.setItem('tc-pdf-onboarding-done', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1]))));
+    getPdfList.mockResolvedValue([{ name: 'Sample.pdf', cid: 'dummy-cid' }]);
+    const copy = viewerMessages('en');
+    await act(() => render(<AppEffects />, container));
+
+    const sample = app.find(node => node.type === 'button' && node.props.children === copy.trySamplePdf);
+    await act(() => sample.props.onClick());
+
+    expect(savePdf.mock.calls.map(([name]) => name)).toEqual(['Sample (2).pdf']);
+    expect(app.find(node => node.type === PdfViewer).props.fileName).toBe('Sample (2).pdf');
 });
 
 test('says the sample download failed instead of blaming the file', async () => {

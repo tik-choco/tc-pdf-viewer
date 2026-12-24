@@ -8,6 +8,10 @@
 // check follows whichever wrapper version npm installed rather than the
 // unreleased wrapper at mistlib-examples HEAD.
 //
+// It also starts the real engine with the app's own signaling config: an engine
+// that does not know a config value (0.7.1 and `nostr_auto`) has every export
+// yet refuses to initialise, which breaks storage and sync on the built site.
+//
 //   node scripts/check-mistlib-engine.mjs
 
 import assert from 'node:assert/strict';
@@ -59,4 +63,13 @@ for (const [tableName, prefix] of [['MistEvent', 'EVENT_'], ['MistMediaEvent', '
     }
 }
 
-console.log(`${label}: all ${required.length} required exports present, ${events} event codes agree`);
+const { mistSignalingConfig } = await import('@tik-choco/mistseed/signaling');
+const { normalizeOptions } = await import(pathToFileURL(join(pkgDir('@tik-choco/mistlib-web'), 'options.js')).href);
+const config = normalizeOptions(mistSignalingConfig());
+engine.initSync({ module: readFileSync(join(pkgDir('@tik-choco/mistlib'), 'mistlib_wasm_bg.wasm')) });
+if (!engine.init_with_config('engine-check', JSON.stringify(config))) {
+    console.error(`${label}: engine ${engine.get_version()} rejected the app's MistNode options (signaling mode "${config.signaling.mode}")`);
+    process.exit(1);
+}
+
+console.log(`${label}: MistNode options accepted, all ${required.length} required exports present, ${events} event codes agree`);
