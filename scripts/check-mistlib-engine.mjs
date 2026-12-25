@@ -48,20 +48,30 @@ if (missing.length > 0) {
 }
 
 // The wrapper re-declares the engine's event codes as EVENT_* / MEDIA_EVENT_*
-// constants; they must agree with the engine's MistEvent / MistMediaEvent.
+// constants; they must agree with the engine's MistEvent / MistMediaEvent. An
+// engine event the wrapper has no constant for yet is reported, not fatal: the
+// app only compares against the wrapper's constants, so it ignores that event.
 const wrapper = await import('@tik-choco/mistlib-web');
 const constantName = (name, prefix) => prefix + name.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
-let events = 0;
+const known = new Set();
+const unnamed = [];
 for (const [tableName, prefix] of [['MistEvent', 'EVENT_'], ['MistMediaEvent', 'MEDIA_EVENT_']]) {
     const table = engine[tableName];
     if (!table) continue;
     for (const [name, code] of Object.entries(table)) {
         if (typeof code !== 'number') continue; // skip reverse mappings
         const constant = constantName(name, prefix);
+        if (wrapper[constant] === undefined) {
+            unnamed.push(`${tableName}.${name} = ${code}`);
+            continue;
+        }
         assert.equal(wrapper[constant], code, `${tableName}.${name} = ${code}, wrapper ${constant} = ${wrapper[constant]}`);
-        events++;
+        known.add(constant);
     }
 }
+const orphans = Object.keys(wrapper).filter((key) => /^(MEDIA_)?EVENT_/.test(key) && !known.has(key));
+assert.deepEqual(orphans, [], `wrapper event constants the engine does not have: ${orphans.join(', ')}`);
+if (unnamed.length > 0) console.log(`${label}: engine events without a wrapper constant: ${unnamed.join(', ')}`);
 
 const { mistSignalingConfig } = await import('@tik-choco/mistseed/signaling');
 const { normalizeOptions } = await import(pathToFileURL(join(pkgDir('@tik-choco/mistlib-web'), 'options.js')).href);
@@ -72,4 +82,4 @@ if (!engine.init_with_config('engine-check', JSON.stringify(config))) {
     process.exit(1);
 }
 
-console.log(`${label}: MistNode options accepted, all ${required.length} required exports present, ${events} event codes agree`);
+console.log(`${label}: MistNode options accepted, all ${required.length} required exports present, ${known.size} event codes agree`);

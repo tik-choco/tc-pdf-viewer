@@ -43,6 +43,8 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+        // The mistlib wasm (2.8 MB in 0.8.0-beta.10) is over Workbox's 2 MiB default.
+        workbox: { maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
         manifest: {
           name: 'Web PDF Viewer',
           short_name: 'PDF Viewer',
