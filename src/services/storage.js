@@ -3,6 +3,7 @@ import { getMistNode } from '../utils/mist.js';
 import { readDeviceId } from '../utils/device.js';
 import { publishShared } from './sharedBus.js';
 import { scheduleDriveExport } from './driveExport.js';
+import { fetchSamplePdf, isSamplePdfName } from './samplePdf.js';
 import { sha256 as sha256Hex } from '@tik-choco/mistvault';
 import { rememberLocalPart } from '../lib/vault/localParts.js';
 import { readMeta, writeTracked } from '../lib/vault/tracking.js';
@@ -213,6 +214,22 @@ export async function getPdfList() {
     return getFilesIndex();
 }
 
+// The browser can lose the stored bytes while the index in localStorage stays.
+// For the built-in sample, put the bundled copy back. The CID covers both name
+// and content, so a user's own file called "Sample.pdf" (or an older sample)
+// never matches and is never replaced. Returns null when nothing was restored.
+async function restoreSamplePdf({ name, cid }) {
+    if (!isSamplePdfName(name)) return null;
+    try {
+        const blob = await fetchSamplePdf();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        return await storage_add(name, bytes) === cid ? bytes : null;
+    } catch (error) {
+        console.warn('Could not restore the sample PDF:', error);
+        return null;
+    }
+}
+
 export async function loadPdf(name) {
     await initMist();
     const index = getFilesIndex();
@@ -222,7 +239,13 @@ export async function loadPdf(name) {
         throw new Error(`CID not found locally for PDF: ${name}`);
     }
 
-    const bytes = await storage_get(file.cid);
+    let bytes;
+    try {
+        bytes = await storage_get(file.cid);
+    } catch (error) {
+        bytes = await restoreSamplePdf(file);
+        if (!bytes) throw error;
+    }
     try {
         rememberLocalPart(`f:${await sha256Hex(bytes)}`, file.cid);
     } catch {

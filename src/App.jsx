@@ -25,6 +25,7 @@ import { shouldShowOnboarding, markOnboardingDone, subscribeOnboardingRequests }
 import { readShared, subscribeShared } from './services/sharedBus';
 import { importFromHandoffInbox, inboxTopic as pdfHandoffInboxTopic } from './services/storageHandoffInbox';
 import { APPLIED_EVENT, writeTracked } from './lib/vault/tracking.js';
+import { fetchSamplePdf, samplePdfName } from './services/samplePdf';
 import { isPdfFile } from './utils/pdfFile';
 
 const PREFETCH_CONCURRENCY = 3;
@@ -972,9 +973,7 @@ export function App() {
       if (isSample) {
         let blob;
         try {
-          const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
-          if (!response.ok) throw new Error(`Could not load sample PDF (HTTP ${response.status})`);
-          blob = await response.blob();
+          blob = await fetchSamplePdf();
         } catch (error) {
           console.error('Sample PDF download failed:', error);
           setSampleDownloadFailed(true);
@@ -986,9 +985,9 @@ export function App() {
         } catch (error) {
           console.warn('Could not read the PDF library:', error);
         }
-        let name = 'Sample.pdf';
+        let name = samplePdfName();
         for (let copy = 2; library.some(pdf => pdf.name === name); copy += 1) {
-          name = `Sample (${copy}).pdf`;
+          name = samplePdfName(copy);
         }
         file = new File([blob], name, { type: 'application/pdf' });
       }
